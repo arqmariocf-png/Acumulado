@@ -182,17 +182,21 @@ export function Detalle() {
   const puedeEditar =
     pu.estado === "borrador" &&
     (esAdmin || rol === "responsable" || rol === "direccion" || rol === "corporativo" || rol === "empresa");
-  const puedePrecio = (pu.estado === "en_revision_material" && (rol === "almacen" || esAdmin)) || puedeEditar;
+  // Permiso por persona 'pu_autoriza' (Jorge, 27-nov-2026): confirma material,
+  // autoriza y publica las tarjetas de las empresas de su alcance; la base lo
+  // acota por empresa (`auth_autoriza_pu`). El factor sigue siendo del admin.
+  const autorizaPu = esAdmin || ((perfil?.modulos ?? []) as string[]).includes("pu_autoriza");
+  const puedePrecio = (pu.estado === "en_revision_material" && (rol === "almacen" || autorizaPu)) || puedeEditar;
   const puedeFactor = esAdmin && (pu.estado === "autorizado" || pu.estado === "material_confirmado");
 
   const acciones: { destino: PuEstado; etiqueta: string; tono: string }[] = [];
-  if (pu.estado === "borrador" && puedeEditar)
+  if (pu.estado === "borrador" && (puedeEditar || autorizaPu))
     acciones.push({ destino: "en_revision_material", etiqueta: "Enviar a revisión de material", tono: "bg-slate-900" });
-  if (pu.estado === "en_revision_material" && (rol === "almacen" || esAdmin))
+  if (pu.estado === "en_revision_material" && (rol === "almacen" || autorizaPu))
     acciones.push({ destino: "material_confirmado", etiqueta: "Confirmar material", tono: "bg-emerald-700" });
-  if (pu.estado === "material_confirmado" && (rol === "direccion" || esAdmin))
+  if (pu.estado === "material_confirmado" && (rol === "direccion" || autorizaPu))
     acciones.push({ destino: "autorizado", etiqueta: "Autorizar", tono: "bg-emerald-700" });
-  if (pu.estado === "autorizado" && esAdmin)
+  if (pu.estado === "autorizado" && autorizaPu)
     acciones.push({ destino: "publicado", etiqueta: "Publicar", tono: "bg-emerald-700" });
 
   const puedeRechazar = !["borrador", "publicado", "obsoleto"].includes(pu.estado);
