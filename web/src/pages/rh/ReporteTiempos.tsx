@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../lib/auth";
@@ -50,9 +50,11 @@ function haceDias(n: number): string {
 
 export function ReporteTiempos() {
   const { perfil, grupo } = useAuth();
-  const [desde, setDesde] = useState(haceDias(29));
-  const [hasta, setHasta] = useState(hoyIso());
-  const [texto, setTexto] = useState("");
+  const [params] = useSearchParams();
+  const fechaParam = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(k) ?? "") ? params.get(k)! : null);
+  const [desde, setDesde] = useState(fechaParam("desde") ?? haceDias(29));
+  const [hasta, setHasta] = useState(fechaParam("hasta") ?? hoyIso());
+  const [texto, setTexto] = useState(params.get("buscar") ?? "");
   const [orden, setOrden] = useState<OrdenPersonas>("semaforo");
   const [abierta, setAbierta] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);

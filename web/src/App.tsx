@@ -110,6 +110,7 @@ const TableroDetalle = lazy(() => import("./pages/tareas/TableroDetalle").then((
 const TareasArea = lazy(() => import("./pages/tareas/TareasArea").then((m) => ({ default: m.TareasArea })));
 const BbvaMantenimiento = lazy(() => import("./pages/bbva/BbvaMantenimiento").then((m) => ({ default: m.BbvaMantenimiento })));
 const ManoDeObra = lazy(() => import("./pages/rh/ManoDeObra").then((m) => ({ default: m.ManoDeObra })));
+const NominaChecador = lazy(() => import("./pages/rh/NominaChecador").then((m) => ({ default: m.NominaChecador })));
 const ListasRaya = lazy(() => import("./pages/rh/ListasRaya").then((m) => ({ default: m.ListasRaya })));
 const VerArchivo = lazy(() => import("./pages/VerArchivo").then((m) => ({ default: m.VerArchivo })));
 const AgendaPagos = lazy(() => import("./pages/rh/AgendaPagos").then((m) => ({ default: m.AgendaPagos })));
@@ -383,6 +384,10 @@ function Enrutador() {
           {/* Tiempos y checador (29-oct-2026): RH, dirección y admin. */}
           <Route element={<ProtectedRoute roles={["rh", "direccion"]} modulo="rh" />}>
             <Route path="/rh/tiempos" element={<ReporteTiemposRh />} />
+          </Route>
+          {/* Nómina contra checador (30-nov-2026): RH revisa, dirección programa a pago. */}
+          <Route element={<ProtectedRoute roles={["rh", "direccion"]} oPermiso={(p) => (p.modulos ?? []).includes("rh")} />}>
+            <Route path="/rh/nomina-checador" element={<NominaChecador />} />
           </Route>
           {/* Listas de raya de mano de obra (27-nov-2026): RH captura, dirección autoriza; corporativo y empresa consultan. */}
           <Route element={<ProtectedRoute roles={["rh", "direccion", "corporativo", "empresa"]} oPermiso={(p) => (p.modulos ?? []).includes("rh")} />}>

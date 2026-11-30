@@ -4907,3 +4907,44 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   los que operan logística y el chofer habitual de la unidad en sus viajes y
   gastos. Al 23-nov `logistica_unidades` está vacía: dar de alta los camiones
   primero. Falta la API de reservas (pendiente de antes).
+- **Nómina contra checador (30-nov-2026, Mario: "vamos a vincular esta
+  nómina con el pago vinculado a su checador"; eligió "validar primero",
+  exentos por persona y semanal + quincenal)** (`20261130090000`, aplicada
+  como `nomina_checador_1_tablas` y `_2_funciones`): Recursos humanos ›
+  Nómina › **Nómina contra checador** (`/rh/nomina-checador?origen=
+  nomina_semanal|nomina_quincenal&fin=`, `pages/rh/NominaChecador.tsx`,
+  `lib/nominaChecador.ts` con pruebas; rh, permiso rh, dirección, admin).
+  `fn_nomina_periodos(origen)` (últimos 16 periodos con personas, total,
+  revisadas, programadas) y `fn_nomina_checador(origen, fin)` (definer;
+  `auth_ve_revision_nomina`): cada persona del backoffice
+  (`nomina_externa_renglones`, por `id_empleado`; el sufijo `_CSC`/` - CSC`
+  se quita) con su pago (efectivo/transferencia), su expediente
+  (`personal.backoffice_empleado`, si no por nombre normalizado), empresa
+  (`fn_empresa_por_nombre_nomina`: las 7 del backoffice empatan) y su renglón de
+  `fn_reporte_rh_tiempos` del periodo (hábiles, días con entrada, faltas,
+  retardos, sin salida). Exentos por persona: `personal.no_checa` +
+  `no_checa_motivo` (botón en la pantalla, update directo de RH). Situación
+  (`situacion`): cuadra · retardos · faltas · cobra y no checó · sin cuenta ·
+  sin expediente · exento · sin pago; "con faltas descontadas" = pago ÷
+  hábiles × faltas (`montoSugerido`), solo sugerencia. RH (`auth_revisa_nomina`;
+  Laura entra por su permiso rh) con `fn_nomina_revisar(origen, fin, items)`
+  aprueba (monto del backoffice), ajusta (monto + nota; transferencia hasta
+  donde alcance, el resto efectivo) u observa (nota; no se paga) en
+  `nomina_revisiones` (único grupo × origen × fin × persona; frontera,
+  espectador, director_general, solo_consulta; se escribe solo por función),
+  "Aprobar los que cuadran y los exentos" en bloque, `fn_nomina_revision_quitar`
+  y `fn_nomina_ligar_expediente(backoffice_id, personal)`. Dirección
+  (`fn_nomina_programar(origen, fin, fecha)`) crea un `pagos_programados` tipo
+  **nomina** por empresa y forma de pago ("Nómina semanal CSC … revisada contra
+  checador") con lo aprobado/ajustado no programado; lo programado ya no se
+  re-revisa. Lo que no se revisa no entra al pago. **No programar esa nómina
+  también a mano.** Tiempos y checador ahora lee `?desde=&hasta=&buscar=` ("ver
+  sus marcas"). Probado en rollback: Eréndira aprueba/ajusta/observa y no
+  programa; Laura programa 3 pagos (AEP efectivo, CSC efectivo y transferencia)
+  y lo programado ya no se cambia; Alma no ve nada. Al 30-nov: semana 48 = 37
+  personas, $69,424.80; nadie ligado por `backoffice_empleado`, 13 nombres sin
+  expediente (Domingo Mixnahuatl, Jose Eduardo Lila, Christian Herrera, Gustavo
+  Camacho, Gustavo Solís, Rubén Márquez, Isabel de Fuente, Isaac Vega, Israel
+  Muñoz, Ariadna Montes, …), varios con expediente sin cuenta (Laura, Mario,
+  Alberto Temalatzi, Israel Rangel, José Colapala) y nadie con perfil de
+  jornada (los retardos cuentan contra 08:00 + 15).
