@@ -4948,3 +4948,23 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   Muñoz, Ariadna Montes, …), varios con expediente sin cuenta (Laura, Mario,
   Alberto Temalatzi, Israel Rangel, José Colapala) y nadie con perfil de
   jornada (los retardos cuentan contra 08:00 + 15).
+- **Organigrama ideal 2026 y plan 2027 (30-nov-2026, Mario mandó "2026 Org. ideal.pdf":
+  8–9 supervisores con 2 oficiales por especialidad y ayudantes; "fuerza de trabajo fija
+  de 40 a 60"; "en los meses bajos invertir en propiedades"; dijo "sí, carga las
+  vacantes y todos los puntos")**: por SQL (datos, sin migración): jefe directo
+  (`personal.supervisor_profile_id`) de 18 trabajadores de campo según el organigrama
+  (albañiles y ayudantes, Rafael Ortiz y Fabricio incluidos → Jonathan Cáceres; David →
+  Andrés Montes; herreros y paileros → Miguel Tepal; Jesús Olivares → Timoteo);
+  expedientes de Alberto Temalatzi y Timoteo ligados a su cuenta (`personal.profile_id`
+  estaba vacío); 30 plazas en `vacantes` (operativo, motivo nueva: 5 especialistas, 23
+  ayudantes, 2 auxiliares de seguridad; descripción "Cuadrilla de <supervisor>.
+  Organigrama ideal 2026") y tarjeta a Raúl (supervisor Fernando) en "RH · Actividades"
+  para crear la cuenta de checador a 11 trabajadores de campo (avisada por push). Plan
+  2027 (PDF y Excel en `.entregables/`, modelo en scratchpad `plan2027/modelo.py`):
+  costos fijos $26.5 M (cuadrilla de 52 con altas feb–abr, factor 1.40; otros gastos
+  $7.2 M = OC "Corporativo" anualizadas; intereses $1 M), contribución de obra 50 % con
+  cuadrilla propia → **equilibrio de obra $47.8 M** (+ $13.2 M comercial al 19.6 %);
+  meta de obra $60 M → utilidad ≈ $8.2 M y capital de trabajo ≈ $4.3 M; en meses bajos
+  (feb, abr, may, ago, sep, dic según 2026) la mitad de la cuadrilla construye
+  propiedades de MCF (sin terreno). Pendiente: gasto fijo real (Laura/Eric), factor de
+  integración (Eric), cartera 2027 de obras grandes.
