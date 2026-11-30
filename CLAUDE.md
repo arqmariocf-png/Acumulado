@@ -4760,6 +4760,10 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   $35,581.86 … solera $75.25), 0 insumos sin precio. Cargado por SQL (sin
   migración: son datos). Mario revisa y comenta; los cambios se hacen sobre
   esas mismas tarjetas.
+  **EXT-039 (27-nov, Jorge: "también hay que hacer tarjeta de PU de esto")**:
+  ósmosis inversa 100 GPD 6 etapas con UV, suministro e instalación (equipo =
+  cotización de Sistemas Técnicos Ambientales COT. REF. 3973/11/2026; insumos
+  MAT-OSMOSIS-100GPD y MAT-KIT-OSMOSIS, este último ESTIMACIÓN).
 - **Jonathan Cáceres en todas las obras de VWM y Audi (27-nov-2026, Mario:
   "a Jonathan da la opción de hacer requisiciones de todos los proyectos de
   VWM y Audi")**: Jonathan Cáceres (supervisor ERG, permiso proyectos) solo
@@ -4787,6 +4791,106 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   una privada de ERG, en la de CSC, en la de MCF y en una pública de ERG;
   otro usuario de ERG sigue con 0 obras privadas. Consecutivo de folio
   regresado a 191.
+- **Pendientes de Laura (27-nov-2026, WhatsApp "Modificaciones sistema:
+  pendientes Mario")**: (1) **Hecho cuenta como terminada aunque no sea la
+  última columna**: en "RH · Actividades" (Por hacer · En progreso · Hecho ·
+  Archivados) las tareas en Hecho salían VENCIDAS en Mis actividades, KPI de
+  RH, reporte del director, evaluación, personajes y el escalamiento rojo a
+  RH, porque todo medía "hecha = última columna". Ahora usan la regla del
+  candado (`fn_tablero_columnas_cierre` / `esColumnaHecha`: Hecho/Terminado/
+  Listo/Completado/Finalizado + la última): `20261127100000` (aplicada como
+  `tareas_hecho_cuenta_como_terminada`, reemplazo de texto sobre
+  fn_rh_kpi_actividades, fn_reporte_rh_director, fn_evaluacion_datos,
+  fn_reporte_area_operacion, fn_tarjetas_escalamientos, fn_personajes_stats y
+  fn_mi_personaje); en la app `MisActividades` y `rh/Actividades.tsx`. Las 3
+  de Laura (formato de descripción de puesto, carpeta de RH, jefe directo y
+  empresa real) ya cuentan como hechas. (2) **Días de retraso y formato**:
+  `lib/retrasosActividades.ts` (con pruebas: `diasRetraso` = días naturales de
+  la fecha límite a que se terminó o a hoy, `retrasosPorPersona`,
+  `htmlFormatoRetrasos`): Mis actividades pinta "N días de retraso" en cada
+  vencida y el indicador "Días de retraso"; RH › Actividades trae el texto bajo
+  el cumplimiento y el botón **"Formato de retrasos (imprimir)"** (una hoja por
+  persona: actividades atrasadas, días, explicación, acuerdo/medida y firmas
+  responsable · jefe · RH). No calcula montos: descontar por retraso no es
+  legal vía nómina (art. 110 LFT). (3) **Laura desactiva obras**:
+  `fn_proyecto_cambiar_activo(obra, bool)` (definer; admin, corporativo,
+  dirección o empresa en su alcance; `20261127110000`, aplicada como
+  `proyecto_cambiar_activo_direccion`); los botones de `/proyectos` y del
+  encabezado de la obra la usan y ya salen a dirección. Probado: Laura
+  desactiva (tablero archivado), Alma bloqueada. (4) **Dos columnas inter
+  empresa** en `/ordenes` y su Excel: "OV inter empresa" y "OC/OS de la otra
+  empresa" (`separarLigas` en `lib/interempresa.ts`; `COLUMNAS_EXCEL_ORDENES`
+  termina en esas dos; `csvOrdenes` usa `interempresa_ov` / `interempresa_oc`).
+  (5) **Tablero de volteo** (Logística › "Tablero de volteo",
+  `pages/logistica/TableroVolteo.tsx`, `lib/volteoTablero.ts` con pruebas):
+  el "Dash volteo.xlsx" de Laura (Dropbox › Constructora loma › Volteo
+  International): inversión, ingresos, egresos (material para venta y tiro =
+  costo; chofer = mano de obra; lo demás = operación), utilidad y %, por mes o
+  semana, inversión recuperada y meses que faltan al ritmo de los últimos 6
+  meses, clientes, materiales y egresos por tipo, Excel. `20261127120000`
+  (aplicada como `volteo_tablero` y `_2_mayusculas`): `logistica_unidades.
+  inversion / inversion_desde / proyecto_backoffice`, tipos de gasto nuevos
+  'material' y 'tiro', y `fn_volteo_backoffice()` (definer, organización;
+  `auth_ve_logistica`): OV de material (arena, grava, piedra, tepetate,
+  escombro…, `~*` porque `normalizar_texto_sql` devuelve MAYÚSCULAS) de las
+  empresas con volteo no ligadas a un viaje = ingresos; OC/OS de la obra de la
+  unidad ("Volteo International") no ligadas a un gasto = egresos. Por SQL
+  (datos): unidad **UN-CSC-0001 "Volteo International 7 m³"** (inversión
+  $919,400 = OC 21737 + 22167 + placas, desde 24-jul-2024, chofer Salvador
+  Hernández Loranca) y el histórico del Excel: 279 viajes **H-VJ-<id venta>**
+  ($600,870, ago-2024 a jun-2025, cobrado = sí "histórico" porque el Excel no
+  trae el cobro), 309 gastos **H-GU-<id OC>** y 32 nóminas del chofer
+  **H-NOM-n** ($535,393 en total; sin las 2 OC del camión ni las placas, que son
+  la inversión). Del backoffice 2026: 102 partidas de OV ($364,350, jul–sep) y
+  21 OC/OS. El Dash del Excel decía ingresos $588,020 (aquí $600,870: el Excel
+  dejaba fuera unas ventas) y su costo semanal no separaba material. El
+  formulario de la unidad ya captura inversión, "opera desde" y la obra del
+  backoffice. (6) **Timbrar desde Remisiones por facturar**: si la remisión
+  trae OV (`fn_remisiones_ov()`, `20261127130000`, aplicada como
+  `remisiones_ov_facturar`), botón **"Timbrar"** = el mismo `FacturarOrden` de
+  la OV y, al timbrar, `fn_remision_facturar` con el CFDI (o el folio) de
+  `facturas_emitidas`; `FacturarOrden.onFacturada` ahora recibe el resultado.
+  Sigue faltando de Mario: llaves de factura.com y CSD cargado allá por
+  empresa; complementos de pago todavía no. (7) **Módulo de mano de obra**: ver
+  "Listas de raya" abajo.
+- **Listas de raya de mano de obra (27-nov-2026, Laura: "dejar de trabajar en
+  dos sistemas"; Mario: "RH captura, Laura autoriza", "convivir un tiempo",
+  "presupuesto por partida")** (`20261127140000`, aplicada como
+  `mano_obra_listas_raya_1_tablas` … `_6_obras`): Recursos humanos › Mano de
+  obra › **Listas de raya** (`/mano-obra?tab=listas|autorizar|presupuesto|
+  trabajadores&lista=<id>`, `pages/rh/ListasRaya.tsx`; `lib/manoObra.ts` con
+  pruebas: `domingoDe`, `numeroSemana` = semana ISO del sábado como `Num_sem`
+  del backoffice, `totalesLista`, `revisarRenglon`, `avancePresupuesto`,
+  `avanceConLista`, `htmlListaRaya`, `csvLista`). Tablas `mo_trabajadores`
+  (catálogo; sembrado de la API por `Id_trabajador` → `backoffice_id`),
+  `mo_listas` (obra × semana domingo-sábado, folio **LR-<EMP>-0001**, una viva
+  por obra y semana; borrador → enviada → autorizada | rechazada | cancelada;
+  el estado solo cambia por función, trigger `mo_listas_antes`),
+  `mo_lista_renglones` (trabajador, partida, subpartida, días, monto, forma de
+  pago; solo se editan en borrador/rechazada) y `mo_presupuestos` (obra ×
+  partida × subpartida). Capturan rol rh o permiso rh y admin
+  (`auth_captura_mano_obra`); autorizan dirección y admin
+  (`auth_autoriza_mano_obra`); consultan además corporativo y empresa
+  (`auth_ve_mano_obra`). `fn_mo_lista_enviar` (push a dirección →
+  `/mano-obra?tab=autorizar`), `fn_mo_lista_autorizar(lista, bool, motivo,
+  fecha_pago, cuenta)` (crea un `pagos_programados` tipo **mano_obra** por
+  forma de pago, beneficiario "Lista de raya LR-…"; rechazar exige motivo y
+  avisa a quien capturó), `fn_mo_lista_reabrir` (solo si ningún pago está
+  pagado; cancela los pendientes), `fn_mo_lista_copiar` (a otra semana),
+  `fn_mo_obras()` (RH no lee `proyectos` por su rol), `fn_mo_catalogo()`
+  (partidas usadas), `fn_mo_presupuesto_avance(obra|null)`. **Convivencia con
+  el backoffice**: vista `v_mano_obra_renglones` = `nomina_externa_renglones`
+  menos la mano de obra de una obra y semana con lista autorizada aquí, más
+  los renglones autorizados aquí con las mismas llaves en `datos` (Proyecto,
+  Partida, Subpartida, Monto, Num_sem, Fecha_inicio, Fecha_fin, Nombre…);
+  fn_avance_financiero_real/_detalle, fn_obra_gasto_backoffice,
+  fn_reporte_area_mantenimiento, fn_reporte_rh_director,
+  nomina_api_control_obra y fn_equilibrio_bbva_gasto leen la vista. **Reporte
+  nuevo de mano de obra → leer `v_mano_obra_renglones`, no la tabla.** Probado
+  en rollback: RH crea LR-ERG-0001 en la nave 40, duplicada y autorizar directo
+  bloqueados, RH no autoriza, enviada no se edita; almacén no ve nada; Laura
+  autoriza (2 pagos, transferencia y efectivo), la vista los trae y reabrir los
+  cancela. "Pagos de mano de obra" (`/rh/mano-de-obra`, la API) sigue igual.
 - **Camiones de volteo (Mario: "vamos a hacer el módulo para los camiones de
   volteo")** (`20261123120000`, aplicada como `logistica_volteo`): dentro de
   Logística (`/logistica?tab=viajes|gastos|resumen`, `pages/logistica/Volteo.tsx`,
