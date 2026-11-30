@@ -411,6 +411,7 @@ export const SECCIONES: SeccionMenu[] = [
         modulo: "rh",
       },
       { ruta: "/rh/evaluacion", etiqueta: "Evaluación de desempeño", descripcion: "formato por persona y periodo con las tareas cumplidas", uso: "Elige persona y periodo: el sistema trae tareas hechas, a tiempo y vencidas, cambios de fecha y asistencia; califica los criterios, escribe acuerdos, firma e imprime. El jefe directo evalúa a su gente.", visible: (p) => esRh(p) || p.rol === "direccion" || p.rol === "supervisor" || p.rol === "responsable" || p.rol === "directivo" || p.rol === "empresa" || esAdmin(p), modulo: "rh" },
+      { ruta: "/rh/nomina-checador", etiqueta: "Nómina contra checador", descripcion: "la nómina semanal y quincenal del backoffice contra las marcas de cada quien", uso: "Por periodo, cada persona con su pago del backoffice, días checados, faltas, retardos y días sin salida. RH aprueba, ajusta (con nota) u observa; marca exentos a quien no checa y liga cada nombre con su expediente. Dirección programa a pago lo aprobado: un pago por empresa y forma de pago.", visible: (p) => esRh(p) || p.rol === "direccion" || esAdmin(p), modulo: "rh" },
       { ruta: "/rh/agenda-pagos", etiqueta: "Agenda de pagos de nómina", descripcion: "calendario de pagos de nómina", uso: "Qué se paga cada semana y quincena.", visible: (p) => esRh(p) || esAdmin(p) , modulo: "rh" },
     ],
   },
