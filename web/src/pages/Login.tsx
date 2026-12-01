@@ -14,7 +14,17 @@ export function Login() {
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  if (session) return <Navigate to="/" replace />;
+  if (session) {
+    let destino = "/";
+    try {
+      const guardado = sessionStorage.getItem("acumulado-despues-de-entrar");
+      if (guardado && guardado.startsWith("/") && !guardado.startsWith("//") && guardado !== "/login") destino = guardado;
+      sessionStorage.removeItem("acumulado-despues-de-entrar");
+    } catch {
+      /* sin almacenamiento */
+    }
+    return <Navigate to={destino} replace />;
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

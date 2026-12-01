@@ -1,3 +1,4 @@
+import { bloqueFirmaRecibe, type FirmaImpresa } from "./firmaQr.ts";
 // Equipo de protección personal (EPP) que RH entrega a cada trabajador:
 // vigencia, totales por persona y la carta responsiva que firma al recibir.
 // Puro (sin DOM) para probarlo en node.
@@ -90,6 +91,8 @@ export interface ResponsivaEpp {
   puesto: string | null;
   entrega_nombre: string | null;
   lineas: LineaEpp[];
+  /** Firma con QR (1-dic-2026). */
+  firma?: FirmaImpresa | null;
 }
 
 /** Carta responsiva: el trabajador recibe el equipo, se obliga a cuidarlo,
@@ -142,7 +145,7 @@ relación laboral; y (4) avisar de inmediato su pérdida o daño.</p>
 <p>En caso de pérdida, daño por mal uso o de no devolverlo cuando se me solicite, autorizo que su valor
 se descuente vía nómina, en los términos del artículo 110 de la Ley Federal del Trabajo.</p>
 <div class="firmas">
-  <div>Recibe<br><strong>${esc(doc.trabajador)}</strong></div>
+  ${bloqueFirmaRecibe(doc.trabajador, doc.firma)}
   <div>Entrega<br><strong>${esc(doc.entrega_nombre ?? "Recursos Humanos")}</strong></div>
 </div>
 </body></html>`;

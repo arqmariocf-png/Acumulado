@@ -37,6 +37,7 @@ const PerfilFiscal = lazy(() => import("./pages/PerfilFiscal").then((m) => ({ de
 const Pendientes = lazy(() => import("./pages/Pendientes").then((m) => ({ default: m.Pendientes })));
 const Checador = lazy(() => import("./pages/Checador").then((m) => ({ default: m.Checador })));
 const Personaje = lazy(() => import("./pages/personaje/Personaje").then((m) => ({ default: m.Personaje })));
+const Firmar = lazy(() => import("./pages/Firmar").then((m) => ({ default: m.Firmar })));
 import { Guia } from "./pages/Guia";
 import { Organigrama, Area, ConfigurarKpis } from "./pages/Organigrama";
 import { InicioSegunRol } from "./pages/InicioSegunRol";
@@ -254,6 +255,9 @@ function Enrutador() {
           </Route>
           <Route path="/checador" element={<Checador />} />
           <Route path="/personaje" element={<Personaje />} />
+          {/* Firma con QR (1-dic-2026): lo que abre el QR o el aviso. */}
+          <Route path="/firmar" element={<Firmar />} />
+          <Route path="/firmar/:token" element={<Firmar />} />
           <Route path="/mis-documentos" element={<Navigate to="/personaje?tab=documentos" replace />} />
           <Route path="/guia" element={<Guia />} />
 

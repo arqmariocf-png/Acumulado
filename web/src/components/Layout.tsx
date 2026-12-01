@@ -18,6 +18,7 @@ import { MenuSeccion } from "./MenuSeccion";
 import { BuscadorMenu, abrirBuscador } from "./BuscadorMenu";
 import { AvisoNotificaciones } from "./AvisoNotificaciones";
 import { AvisoConteoInventario } from "./AvisoConteoInventario";
+import { AvisoFirmasPendientes } from "./AvisoFirmasPendientes";
 import { AvatarPixel } from "./personaje/AvatarPixel";
 import { useMiAvatar } from "./personaje/datos";
 import { claseDe } from "../lib/personaje";
@@ -114,6 +115,7 @@ export function Layout() {
         <IrAlAncla />
         {perfilReal && !espectador && !vistaComo && <AvisoNotificaciones profileId={perfilReal.id} />}
         {!espectador && <AvisoConteoInventario />}
+        {!espectador && <AvisoFirmasPendientes />}
         {!espectador && <ProblemaDesdeTablero />}
         {espectador ? <PantallaEspectador /> : <Outlet />}
       </main>

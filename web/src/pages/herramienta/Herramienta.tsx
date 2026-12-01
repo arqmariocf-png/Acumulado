@@ -6,6 +6,8 @@ import { SelectorEmpresa, useEmpresasAlcance } from "../../components/SelectorEm
 import { CampoBuscador } from "../../components/CampoBuscador";
 import { FichaCredencial, LectorCredencial, type PersonaCredencial } from "../../components/LectorCredencial";
 import { abrirParaImprimir, abrirVentanaImpresion } from "../../lib/imprimir";
+import { PanelFirmaQr, type FirmaCreada } from "../../components/FirmaQr";
+import { contenidoResguardoHerramienta, type FirmaImpresa } from "../../lib/firmaQr";
 import {
   CLASE_ESTADO,
   CLASE_SOLICITUD,
@@ -139,23 +141,27 @@ export function Herramienta() {
   const porSurtir = solicitudesVista.filter((s) => s.estado === "pendiente" || s.estado === "parcial").length;
   const vencidas = piezasVista.filter((p) => semaforoDevolucion(p, hoy()) === "vencida").length;
 
-  const imprimirResguardo = (lista: Pieza[], folioSolicitud?: string | null) => {
+  const imprimirResguardo = (lista: Pieza[], folioSolicitud?: string | null, firma?: Promise<FirmaImpresa | null> | null) => {
     if (!lista.length) return;
     const obra = obraDe.get(lista[0].proyecto_id ?? "");
     const empresaPieza = (empresasLista ?? []).find((e) => e.id === lista[0].empresa_id);
+    // La ventana se abre en el clic (celular); la firma (QR o constancia) llega después.
     const ventana = abrirVentanaImpresion();
-    abrirParaImprimir(
-      htmlResguardo({
-        empresa_nombre: obra?.empresas?.nombre ?? empresaPieza?.nombre ?? "",
-        empresa_codigo: obra?.empresas?.codigo ?? empresaPieza?.codigo ?? "",
-        obra: obra?.nombre ?? "",
-        responsable: lista[0].responsable_nombre ?? "",
-        fecha: hoy(),
-        folio_solicitud: folioSolicitud ?? null,
-        entrega_nombre: opera ? perfil?.nombre ?? null : null,
-        piezas: lista,
-      }),
-      ventana,
+    void Promise.resolve(firma ?? null).then((f) =>
+      abrirParaImprimir(
+        htmlResguardo({
+          empresa_nombre: obra?.empresas?.nombre ?? empresaPieza?.nombre ?? "",
+          empresa_codigo: obra?.empresas?.codigo ?? empresaPieza?.codigo ?? "",
+          obra: obra?.nombre ?? "",
+          responsable: lista[0].responsable_nombre ?? "",
+          fecha: hoy(),
+          folio_solicitud: folioSolicitud ?? null,
+          entrega_nombre: opera ? perfil?.nombre ?? null : null,
+          piezas: lista,
+          firma: f,
+        }),
+        ventana,
+      ),
     );
   };
 
@@ -683,7 +689,7 @@ function Inventario({
   onElegirEmpresa: (id: string) => void;
   onAviso: (s: string) => void;
   onError: (s: string) => void;
-  imprimirResguardo: (lista: Pieza[]) => void;
+  imprimirResguardo: (lista: Pieza[], folio?: string | null, firma?: Promise<FirmaImpresa | null> | null) => void;
 }) {
   const qc = useQueryClient();
   const [texto, setTexto] = useState("");
@@ -845,13 +851,14 @@ function Inventario({
           preseleccion={seleccion}
           obras={obras}
           onCerrar={() => setModo(null)}
-          onListo={(asignadas, m) => {
+          onListo={(m) => {
             setModo(null);
             setSeleccion([]);
             onAviso(m);
             refrescar();
-            imprimirResguardo(asignadas);
           }}
+          onAlta={refrescar}
+          imprimirResguardo={imprimirResguardo}
           onError={onError}
         />
       )}
@@ -1134,20 +1141,33 @@ interface PersonaHerramienta {
  * que están en inventario"). Se elige la persona (con o sin cuenta, o con su
  * credencial QR), luego las piezas del inventario; la obra es opcional. */
 function AsignarPersona({
-  piezas,
+  piezas: piezasInventario,
   preseleccion,
   obras,
   onCerrar,
   onListo,
+  onAlta,
+  imprimirResguardo,
   onError,
 }: {
   piezas: Pieza[];
   preseleccion: string[];
   obras: Obra[];
   onCerrar: () => void;
-  onListo: (asignadas: Pieza[], mensaje: string) => void;
+  onListo: (mensaje: string) => void;
+  /** Se dio de alta herramienta nueva desde aquí: refrescar el inventario. */
+  onAlta: () => void;
+  imprimirResguardo: (lista: Pieza[], folio?: string | null, firma?: Promise<FirmaImpresa | null> | null) => void;
   onError: (s: string) => void;
 }) {
+  const { perfil } = useAuth();
+  // Piezas que se dieron de alta aquí mismo (aún no llegan al inventario recargado).
+  const [nuevas, setNuevas] = useState<Pieza[]>([]);
+  const piezas = useMemo(() => [...piezasInventario, ...nuevas.filter((n) => !piezasInventario.some((p) => p.id === n.id))], [piezasInventario, nuevas]);
+  // Después de asignar: firma con QR de quien recibe.
+  const [firma, setFirma] = useState<FirmaCreada | null>(null);
+  const [asignadasFinal, setAsignadasFinal] = useState<Pieza[]>([]);
+  const [mensajeFinal, setMensajeFinal] = useState("");
   const [persona, setPersona] = useState<PersonaHerramienta | null>(null);
   const [buscaPersona, setBuscaPersona] = useState("");
   const [elegidas, setElegidas] = useState<string[]>(preseleccion);
@@ -1214,15 +1234,93 @@ function AsignarPersona({
         p_linea: null,
       });
       if (error) throw error;
-      const obra = obras.find((o) => o.id === proyecto)?.nombre;
+      const obra = obras.find((o) => o.id === proyecto)?.nombre ?? null;
+      const asignadas = piezasElegidas.map((p) => ({ ...p, estado: "asignada" as const, proyecto_id: proyecto || null, responsable_id: responsable, responsable_nombre: nombre, devolver_el: devolver || null }));
+      // Firma con QR de quien recibe (si falla, la asignación ya quedó).
+      const c = contenidoResguardoHerramienta(asignadas, nombre, obra, perfil?.nombre ?? null);
+      const { data: f, error: errFirma } = await supabase.rpc("fn_firma_crear", {
+        p_tipo: "resguardo_herramienta",
+        p_referencia: { herramientas: asignadas.map((p) => p.id) },
+        p_titulo: c.titulo,
+        p_contenido: c.contenido,
+        p_contenido_texto: c.texto,
+        p_para_profile: responsable,
+        p_para_personal: persona?.personal_id ?? null,
+        p_para_nombre: nombre,
+        p_empresa: asignadas[0]?.empresa_id ?? null,
+      });
       return {
-        asignadas: piezasElegidas.map((p) => ({ ...p, estado: "asignada" as const, proyecto_id: proyecto || null, responsable_id: responsable, responsable_nombre: nombre, devolver_el: devolver || null })),
+        asignadas,
+        firma: errFirma ? null : ({ ...(f as { id: string; token: string; para_profile_id: string | null }), para_nombre: nombre } as FirmaCreada),
+        errorFirma: errFirma?.message ?? null,
         mensaje: `${elegidas.length} ${elegidas.length === 1 ? "pieza asignada" : "piezas asignadas"} a ${nombre}${obra ? ` en ${obra}` : ""}.`,
       };
     },
-    onSuccess: (r) => onListo(r.asignadas, r.mensaje),
+    onSuccess: (r) => {
+      setAsignadasFinal(r.asignadas);
+      setMensajeFinal(r.mensaje);
+      if (r.firma) setFirma(r.firma);
+      else {
+        if (r.errorFirma) onError(`Quedó asignada, pero no se generó la firma con QR: ${r.errorFirma}`);
+        imprimirResguardo(r.asignadas);
+        onListo(r.mensaje);
+      }
+    },
     onError: (e: Error) => onError(e.message),
   });
+
+  // Alta de herramienta que aún no está en el inventario (1-dic-2026, Mario:
+  // "si no hay herramienta disponible en el inventario permite ingresarlas").
+  const { data: empresasAlta = [] } = useEmpresasAlcance();
+  const [altaAbierta, setAltaAbierta] = useState(false);
+  const [alta, setAlta] = useState({ nombre: "", categoria: "herramienta" as CategoriaHerramienta, marca: "", modelo: "", numero_serie: "", cantidad: "1", empresa: "" });
+  const empresaSugerida =
+    alta.empresa ||
+    piezasInventario[0]?.empresa_id ||
+    (empresasAlta.length === 1 ? empresasAlta[0].id : "");
+  const darAlta = useMutation({
+    mutationFn: async () => {
+      if (!alta.nombre.trim()) throw new Error("Escribe el nombre de la herramienta.");
+      if (!empresaSugerida) throw new Error("Elige la empresa dueña de la herramienta.");
+      const n = Math.max(1, Math.min(50, Number(alta.cantidad) || 1));
+      const datos = { nombre: alta.nombre.trim(), categoria: alta.categoria, marca: alta.marca.trim(), modelo: alta.modelo.trim(), numero_serie: alta.numero_serie.trim(), costo: "", fecha_compra: "", condicion: "buena", notas: "Alta al asignar" };
+      const { data, error } = await supabase.rpc("fn_herramienta_alta", { p_empresa: empresaSugerida, p_datos: datos, p_cantidad: n });
+      if (error) throw error;
+      const ids = (data ?? []) as string[];
+      const { data: filas, error: e2 } = await supabase.from("herramientas").select("*").in("id", ids);
+      if (e2) throw e2;
+      return ((filas ?? []) as Pieza[]).sort(porFolio);
+    },
+    onSuccess: (filas) => {
+      setNuevas((xs) => [...xs, ...filas]);
+      setElegidas((xs) => [...xs, ...filas.map((f) => f.id)]);
+      setAlta((a) => ({ ...a, nombre: "", marca: "", modelo: "", numero_serie: "", cantidad: "1" }));
+      setAltaAbierta(false);
+      onAlta();
+    },
+    onError: (e: Error) => onError(e.message),
+  });
+
+  if (firma) {
+    return (
+      <div className="space-y-2">
+        <p className="rounded border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-800">{mensajeFinal}</p>
+        {nuevas.length > 0 && (
+          <button
+            className={botonSuave}
+            onClick={() => abrirParaImprimir(htmlEtiquetas([...nuevas].sort(porFolio), ""), abrirVentanaImpresion())}
+          >
+            Imprimir etiquetas de las {nuevas.length} piezas nuevas
+          </button>
+        )}
+        <PanelFirmaQr
+          firma={firma}
+          onCerrar={() => onListo(mensajeFinal)}
+          onImprimir={(f) => imprimirResguardo(asignadasFinal, null, f)}
+        />
+      </div>
+    );
+  }
 
   return (
     <form
@@ -1317,6 +1415,52 @@ function AsignarPersona({
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="rounded border border-dashed border-slate-300 p-2">
+        {!altaAbierta ? (
+          <button type="button" className="text-sm text-sky-700 underline" onClick={() => setAltaAbierta(true)}>
+            + ¿No está en el inventario? Darla de alta aquí y asignarla
+          </button>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-slate-700">Herramienta que todavía no está en el inventario</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <input className={`${campo} sm:col-span-2`} placeholder="Nombre (ej. Rotomartillo)" value={alta.nombre} onChange={(e) => setAlta({ ...alta, nombre: e.target.value })} />
+              <select className={campo} value={alta.categoria} onChange={(e) => setAlta({ ...alta, categoria: e.target.value as CategoriaHerramienta })}>
+                {(Object.keys(ETIQUETA_CATEGORIA) as CategoriaHerramienta[]).map((c) => (
+                  <option key={c} value={c}>
+                    {ETIQUETA_CATEGORIA[c]}
+                  </option>
+                ))}
+              </select>
+              <input className={campo} placeholder="Marca" value={alta.marca} onChange={(e) => setAlta({ ...alta, marca: e.target.value })} />
+              <input className={campo} placeholder="Modelo" value={alta.modelo} onChange={(e) => setAlta({ ...alta, modelo: e.target.value })} />
+              <input className={campo} placeholder="Serie (si tiene)" value={alta.numero_serie} onChange={(e) => setAlta({ ...alta, numero_serie: e.target.value })} />
+              <label className="flex items-center gap-1 text-sm text-slate-600">
+                Piezas
+                <input className={`${campo} w-20`} type="number" min={1} max={50} value={alta.cantidad} onChange={(e) => setAlta({ ...alta, cantidad: e.target.value })} />
+              </label>
+              <select className={`${campo} sm:col-span-2`} value={empresaSugerida} onChange={(e) => setAlta({ ...alta, empresa: e.target.value })}>
+                <option value="">Empresa dueña…</option>
+                {empresasAlta.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" className={boton} disabled={darAlta.isPending || !alta.nombre.trim()} onClick={() => darAlta.mutate()}>
+                {darAlta.isPending ? "Dando de alta…" : "Dar de alta y marcarla para asignar"}
+              </button>
+              <button type="button" className={botonSuave} onClick={() => setAltaAbierta(false)}>
+                Cancelar
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">Cada pieza recibe su folio HE- y al terminar puedes imprimir sus etiquetas.</p>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
