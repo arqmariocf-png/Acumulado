@@ -214,7 +214,7 @@ export function htmlResguardo(doc: Resguardo): string {
       </tr>`,
     )
     .join("");
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Resguardo de herramienta · ${esc(doc.obra)}</title>
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Resguardo de herramienta · ${esc(doc.obra || doc.responsable)}</title>
 <style>
   body { font-family: Arial, sans-serif; color: #111; margin: 32px; font-size: 13px; line-height: 1.45; }
   header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 8px; }
@@ -233,9 +233,9 @@ export function htmlResguardo(doc: Resguardo): string {
 </style></head><body>
 <header><strong>${esc(doc.empresa_nombre)}</strong><img src="/logos/${esc(doc.empresa_codigo.toLowerCase())}.png" alt="" onerror="this.remove()"></header>
 <h1>RESGUARDO DE HERRAMIENTA Y EQUIPO</h1>
-<div class="folio">${esc(doc.obra)} · ${esc(fechaLarga(doc.fecha))}${doc.folio_solicitud ? ` · solicitud ${esc(doc.folio_solicitud)}` : ""}</div>
+<div class="folio">${doc.obra ? `${esc(doc.obra)} · ` : ""}${esc(fechaLarga(doc.fecha))}${doc.folio_solicitud ? ` · solicitud ${esc(doc.folio_solicitud)}` : ""}</div>
 <p>Yo, <strong>${esc(doc.responsable)}</strong>, recibo del almacén de <strong>${esc(doc.empresa_nombre)}</strong> la
-herramienta y el equipo que se detallan, para su uso en la obra <strong>${esc(doc.obra)}</strong>, en la condición indicada:</p>
+herramienta y el equipo que se detallan, ${doc.obra ? `para su uso en la obra <strong>${esc(doc.obra)}</strong>` : "para el desempeño de su trabajo"}, en la condición indicada:</p>
 <table>
   <colgroup><col style="width:15%"><col style="width:31%"><col style="width:14%"><col style="width:10%"><col style="width:13%"><col style="width:17%"></colgroup>
   <thead><tr><th>Folio</th><th>Herramienta / equipo</th><th>Serie</th><th>Condición</th><th>Valor</th><th>Regresa el</th></tr></thead>

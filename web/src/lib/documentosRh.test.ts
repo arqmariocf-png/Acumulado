@@ -83,3 +83,20 @@ test("htmlConvenioConfidencialidad: sin firma deja líneas; con firma incluye im
   assert.doesNotMatch(conFirma, /Testigo/);
   assert.match(conFirma, /como Auxiliar/);
 });
+
+test("salarioReal suma fiscal y no fiscal; revisarSalarios pide al menos uno", async () => {
+  const { salarioReal, revisarSalarios } = await import("./documentosRh.ts");
+  assert.deepEqual(salarioReal("semanal", 2000, 1500), { periodo: 3500, semanal: 3500 });
+  assert.deepEqual(salarioReal("quincenal", null, 5000), { periodo: 5000, semanal: 2307.69 });
+  assert.deepEqual(salarioReal("semanal", null, null), { periodo: 0, semanal: 0 });
+  assert.equal(revisarSalarios(null, 3000), null);
+  assert.equal(revisarSalarios(2500, null), null);
+  assert.match(revisarSalarios(null, null) ?? "", /al menos un salario/);
+  assert.match(revisarSalarios(0, 3000) ?? "", /mayor a cero/);
+});
+
+test("htmlContrato sin salario fiscal deja el salario en blanco para llenar", () => {
+  const html = htmlContrato(persona, { ...contratacion, sueldo_semanal: null, sueldo_periodo: null }, patron);
+  assert.match(html, /un salario de <b>\$ ____________<\/b> semanales/);
+  assert.doesNotMatch(html, /NaN/);
+});

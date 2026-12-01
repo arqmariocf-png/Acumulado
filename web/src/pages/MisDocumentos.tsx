@@ -229,7 +229,7 @@ export function MisDocumentos() {
                   <span className="font-medium text-slate-800">{ETIQUETA_TIPO[c.tipo_contrato]}</span>
                   <span className="text-slate-500">
                     {" "}
-                    · {c.empresa?.nombre ?? "empresa"} · {c.puesto} · del {c.fecha_inicio} al {c.fecha_fin}
+                    · {c.empresa?.nombre ?? "empresa"} · {c.puesto} · {c.fecha_fin ? `del ${c.fecha_inicio} al ${c.fecha_fin}` : `desde el ${c.fecha_inicio} (tiempo indeterminado)`}
                     {c.estatus !== "vigente" ? ` (${c.estatus})` : ""}
                   </span>
                 </span>

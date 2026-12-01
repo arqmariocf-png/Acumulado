@@ -4968,3 +4968,74 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   (feb, abr, may, ago, sep, dic según 2026) la mitad de la cuadrilla construye
   propiedades de MCF (sin terreno). Pendiente: gasto fijo real (Laura/Eric), factor de
   integración (Eric), cartera 2027 de obras grandes.
+
+## RH: contratos, sueldos, bajas, tallas y credenciales (1-dic-2026)
+- Mario con RH. (1) **Salario fiscal opcional y salario real** ("el salario
+  fiscal debe poder ser no obligatorio y ponle una casilla que no se modifique
+  donde al capturar ambos salarios los sume"): en Contrataciones el fiscal y
+  el no fiscal son opcionales (al menos uno, check `contrataciones_algun_salario`)
+  y la casilla gris "Salario real por periodo (suma)" se calcula sola;
+  `contrataciones.sueldo_total_periodo` / `sueldo_total_semanal` = fiscal + no
+  fiscal (columnas generadas). `sueldo_semanal` (semanal del fiscal) ya admite
+  null: el contrato impreso deja el salario en blanco ("$ ____________") si no
+  hay fiscal (`clausulaSalario`, `salarioReal`, `revisarSalarios` en
+  `lib/documentosRh.ts`, con pruebas). La proyección de nómina
+  (`v_proyeccion_nomina_semanal`) y el prorrateo por obra
+  (`v_prorrateo_semanal_personal`) ya suman el salario real.
+  (2) **Baja del contrato por RH**: botón "Dar de baja" en cada contrato
+  (estatus 'rescindido' con `baja_fecha`, `baja_motivo`; el trigger
+  `contrataciones_baja_antes` guarda `baja_por/_por_nombre/_en`; "Reactivar"
+  limpia la baja); casilla prendida de fábrica "dar de baja también a la
+  persona". Las policies de update ya dejaban a rol rh / permiso rh y admin.
+  (3) **Archivados** ("cuando den la baja desaparecemos sus documentos a un
+  área de archivados"): en RH › Documentos el selector solo trae activos y las
+  bajas van en "Archivados: personal dado de baja" (buscar, ver documentos;
+  aviso "Expediente archivado"). No se borra nada: ahí se sube el finiquito.
+  (4) **Solo Eréndira corrige sueldos**: permiso por persona **'rh_sueldos'**
+  (solo por SQL; hoy Eréndira) + admin (`auth_corrige_sueldos()`); trigger
+  `contrataciones_guarda_sueldos`: cambiar salarios o frecuencia de un contrato
+  ya capturado lo rechaza a los demás y guarda `sueldo_corregido_en/_por_nombre`.
+  Botón "corregir sueldo" en la lista (`CorregirSueldo` en `RH.tsx`). Raúl
+  sigue capturando contratos nuevos.
+  (5) **Contrato por tiempo indeterminado sin duración**: `duracion_dias` es
+  null en 'laboral_indeterminado' (check `contrataciones_duracion_segun_tipo`)
+  y `fecha_fin` queda null; el formulario esconde "Duración (días)" y la lista
+  dice "indefinido". `v_prorrateo_semanal_personal`,
+  `v_asistencia_semanal_personal`, `v_proyeccion_nomina_semanal` y
+  `fn_nomina_semanal_checador` toman `coalesce(fecha_fin, 'infinity')`.
+  **Consulta nueva contra `contrataciones.fecha_fin` → null = sin fin.**
+  (6) **Tallas**: `personal.talla_camisa/_pantalon/_calzado` en el alta/edición
+  de Personal y bajo el puesto en la lista.
+  (7) **Credenciales de clientes** ("en caso de que tengan credenciales para
+  los clientes con su vencimiento"): tabla `personal_credenciales_cliente`
+  (cliente, tipo, folio, emitida, vence, notas; grupo por trigger; frontera,
+  espectador, director_general, solo_consulta; ve y captura RH y admin, la
+  persona ve las suyas) en el expediente de cada persona
+  (`pages/rh/CredencialesCliente.tsx`; semáforo en `lib/credencialesCliente.ts`
+  con pruebas: rojo vencida, ámbar ≤30 días) y aviso "credencial de cliente
+  vencida / por vencer" en la lista de Personal. Migraciones `20261201090000`,
+  `20261201100000`, `20261201110000` (aplicadas como
+  `contrataciones_salario_real_y_baja`, `contratos_indefinidos_sueldos_tallas`,
+  `credenciales_cliente_personal`). Probado en rollback: Raúl da de baja y
+  reactiva, no corrige sueldos; Eréndira sí; almacén no ve ni escribe
+  contratos ni credenciales.
+- **Laura y Alma asignan herramienta (1-dic-2026, Mario)**: permiso por persona
+  'herramienta' a Laura (dirección; antes solo veía) y a Alma García (almacén;
+  ya podía por rol). Probado en rollback: Laura asigna HE-CSC-0001.
+- **Herramienta a una persona (1-dic-2026, Mario: "la herramienta se asigna a
+  una persona en específico; debo poder elegir a quién y cuál herramienta de las
+  que están en inventario")** (`20261201120000`, aplicada como
+  `herramienta_asignar_persona`): en Herramienta y equipo › Inventario, botón
+  **"Asignar herramienta a una persona"** (`AsignarPersona`, sustituye a
+  `AsignarObra`): 1) a quién — buscador con `fn_herramienta_personas()`
+  (definer; solo quien opera herramienta; personal activo de la organización
+  con o sin cuenta + cuentas sin expediente, con puesto, empresa y piezas a su
+  cargo) o su credencial QR; 2) qué piezas — lista de lo disponible en
+  inventario con buscador, casillas y escáner de etiqueta (Enter); lo ya
+  marcado en la tabla llega preseleccionado; 3) obra **opcional**, regresa el y
+  nota. `fn_herramienta_asignar` ya no exige obra (sin solicitud); la pieza
+  queda a cargo de la persona (sin obra no sale en "Por obra"). El resguardo sin
+  obra dice "para el desempeño de su trabajo" y toma la empresa de la pieza.
+  Probado en rollback como Alma: 91 personas (19 sin cuenta), asigna HE-CSC-0001
+  a Rafael Ortiz sin obra; RH no ve la lista. Al 1-dic las 146 piezas están
+  disponibles.
