@@ -7,6 +7,7 @@ import { esRh, etiquetaSexo } from "../../lib/modulos";
 import type { DocumentoFaltante, ExpedienteFila, ExtraccionDocumento, Personal } from "../../types/database";
 import { rutaVerArchivo } from "../../lib/verArchivo";
 import { prepararArchivo } from "../../lib/comprimirArchivo";
+import { CredencialesClientePersona } from "./CredencialesCliente";
 
 // Expediente de personal: cada documento del checklist se sube como archivo
 // (edge function rh-documentos -> bucket privado "cargas"), Claude le extrae
@@ -225,6 +226,14 @@ export function PestanaDocumentos({ personalInicial }: { personalInicial?: strin
   }, [personalInicial]);
 
   const persona = personal?.find((p) => p.id === personaId) ?? null;
+  // Bajas: sus documentos no se borran, pasan a "Archivados" (1-dic-2026,
+  // Mario: "cuando den la baja desaparecemos sus documentos a un área de
+  // archivados").
+  const activos = (personal ?? []).filter((p) => p.activo);
+  const archivados = (personal ?? []).filter((p) => !p.activo);
+  const [verArchivados, setVerArchivados] = useState(false);
+  const [buscarArchivado, setBuscarArchivado] = useState("");
+  const archivadosFiltrados = archivados.filter((p) => p.nombre.toLowerCase().includes(buscarArchivado.trim().toLowerCase()));
   // rh_documentos sube archivos; aplicar datos a la ficha y verificar es de RH/admin.
   const puedeAplicar = esRh(perfil) || perfil?.rol === "admin";
 
@@ -241,14 +250,21 @@ export function PestanaDocumentos({ personalInicial }: { personalInicial?: strin
         <label className={etiquetaCampo}>Persona</label>
         <select value={personaId ?? ""} onChange={(e) => setPersonaId(e.target.value || null)} className={campoTexto}>
           <option value="">Selecciona a quién le vas a armar el expediente…</option>
-          {personal?.map((p) => (
+          {activos.map((p) => (
             <option key={p.id} value={p.id}>
               {p.nombre}
-              {!p.activo ? " (baja)" : ""}
             </option>
           ))}
+          {persona && !persona.activo && <option value={persona.id}>{persona.nombre} (archivado)</option>}
         </select>
       </div>
+
+      {persona && !persona.activo && (
+        <p className="rounded border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-700">
+          Expediente archivado: {persona.nombre} se dio de baja {persona.fecha_baja ? `el ${fecha(persona.fecha_baja)}` : ""}
+          {persona.motivo_baja ? ` (${persona.motivo_baja.replace(/_/g, " ")})` : ""}. Sus documentos se conservan; aquí se guarda también su carta finiquito.
+        </p>
+      )}
 
       {persona && <ExpedientePersona persona={persona} puedeAplicar={puedeAplicar} />}
 
@@ -271,6 +287,46 @@ export function PestanaDocumentos({ personalInicial }: { personalInicial?: strin
           ))}
         </div>
       </section>
+
+      {archivados.length > 0 && (
+        <section className="rounded border border-slate-200 bg-white">
+          <button type="button" onClick={() => setVerArchivados((v) => !v)} className="flex w-full items-center justify-between px-3 py-2 text-left">
+            <span className="text-sm font-semibold text-slate-700">Archivados: personal dado de baja ({archivados.length})</span>
+            <span className="text-xs text-slate-500">{verArchivados ? "ocultar" : "ver"}</span>
+          </button>
+          {verArchivados && (
+            <div className="border-t border-slate-100 p-3">
+              <input value={buscarArchivado} onChange={(e) => setBuscarArchivado(e.target.value)} placeholder="Buscar por nombre…" className={`${campoTexto} mb-2 max-w-xs`} />
+              <ul className="divide-y divide-slate-100 text-sm">
+                {archivadosFiltrados.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                    <span>
+                      <span className="text-slate-800">{p.nombre}</span>
+                      <span className="text-xs text-slate-500">
+                        {" "}
+                        · baja {p.fecha_baja ? fecha(p.fecha_baja) : "—"}
+                        {p.motivo_baja ? ` · ${p.motivo_baja.replace(/_/g, " ")}` : ""}
+                        {p.finiquito_entregado_en ? " · finiquito entregado" : " · finiquito pendiente"}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPersonaId(p.id);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-xs text-slate-700 underline"
+                    >
+                      ver documentos
+                    </button>
+                  </li>
+                ))}
+                {archivadosFiltrados.length === 0 && <li className="py-1.5 text-xs text-slate-400">Nadie con ese nombre.</li>}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
@@ -302,6 +358,8 @@ function ExpedientePersona({ persona, puedeAplicar }: { persona: Personal; puede
           })}
         </dl>
       </section>
+
+      <CredencialesClientePersona personalId={persona.id} puedeEditar={puedeAplicar} />
 
       {isLoading && <p className="text-sm text-slate-400">Cargando expediente…</p>}
       {filas && filas.length > 0 && (

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { useAuth, useEmpresaFiltro } from "../../lib/auth";
-import { SelectorEmpresa } from "../../components/SelectorEmpresa";
+import { SelectorEmpresa, useEmpresasAlcance } from "../../components/SelectorEmpresa";
 import { CampoBuscador } from "../../components/CampoBuscador";
 import { FichaCredencial, LectorCredencial, type PersonaCredencial } from "../../components/LectorCredencial";
 import { abrirParaImprimir, abrirVentanaImpresion } from "../../lib/imprimir";
@@ -127,6 +127,7 @@ export function Herramienta() {
   });
   const obraDe = useMemo(() => new Map(obras.map((o) => [o.id, o])), [obras]);
   const nombreObra = (id: string | null) => (id ? obraDe.get(id)?.nombre ?? "Obra" : "");
+  const { data: empresasLista } = useEmpresasAlcance();
 
   const deEmpresa = <T extends { empresa_id: string }>(xs: T[]) => (opera && empresa ? xs.filter((x) => x.empresa_id === empresa) : xs);
   const piezasVista = deEmpresa(piezas);
@@ -137,11 +138,12 @@ export function Herramienta() {
   const imprimirResguardo = (lista: Pieza[], folioSolicitud?: string | null) => {
     if (!lista.length) return;
     const obra = obraDe.get(lista[0].proyecto_id ?? "");
+    const empresaPieza = (empresasLista ?? []).find((e) => e.id === lista[0].empresa_id);
     const ventana = abrirVentanaImpresion();
     abrirParaImprimir(
       htmlResguardo({
-        empresa_nombre: obra?.empresas?.nombre ?? "",
-        empresa_codigo: obra?.empresas?.codigo ?? "",
+        empresa_nombre: obra?.empresas?.nombre ?? empresaPieza?.nombre ?? "",
+        empresa_codigo: obra?.empresas?.codigo ?? empresaPieza?.codigo ?? "",
         obra: obra?.nombre ?? "",
         responsable: lista[0].responsable_nombre ?? "",
         fecha: hoy(),
@@ -721,6 +723,11 @@ function Inventario({
           ))}
         </select>
         {opera && (
+          <button className={boton} onClick={() => setModo(modo === "asignar" ? null : "asignar")}>
+            Asignar herramienta a una persona
+          </button>
+        )}
+        {opera && (
           <button className={boton} onClick={() => setModo(modo === "alta" ? null : "alta")}>
             + Alta de herramienta
           </button>
@@ -733,7 +740,7 @@ function Inventario({
             {seleccion.length} {seleccion.length === 1 ? "pieza elegida" : "piezas elegidas"}
           </span>
           <button className={botonSuave} disabled={elegidas.some((p) => p.estado !== "disponible" && p.estado !== "asignada")} onClick={() => setModo("asignar")}>
-            Asignar a obra
+            Asignar a una persona
           </button>
           <button className={botonSuave} disabled={elegidas.some((p) => p.estado !== "asignada")} onClick={() => setModo("devolver")}>
             Recibir en almacén
@@ -773,8 +780,9 @@ function Inventario({
         />
       )}
       {modo === "asignar" && (
-        <AsignarObra
-          piezas={elegidas}
+        <AsignarPersona
+          piezas={piezas}
+          preseleccion={seleccion}
           obras={obras}
           onCerrar={() => setModo(null)}
           onListo={(asignadas, m) => {
@@ -1052,62 +1060,104 @@ function FichaHerramienta({
   );
 }
 
-function AsignarObra({
+interface PersonaHerramienta {
+  personal_id: string | null;
+  profile_id: string | null;
+  nombre: string;
+  puesto: string | null;
+  empresa: string | null;
+  piezas_a_cargo: number;
+}
+
+/** Asignar herramienta a una persona (1-dic-2026, Mario: "se asigna a una
+ * persona en específico; debo poder elegir a quién y cuál herramienta de las
+ * que están en inventario"). Se elige la persona (con o sin cuenta, o con su
+ * credencial QR), luego las piezas del inventario; la obra es opcional. */
+function AsignarPersona({
   piezas,
+  preseleccion,
   obras,
   onCerrar,
   onListo,
   onError,
 }: {
   piezas: Pieza[];
+  preseleccion: string[];
   obras: Obra[];
   onCerrar: () => void;
   onListo: (asignadas: Pieza[], mensaje: string) => void;
   onError: (s: string) => void;
 }) {
+  const [persona, setPersona] = useState<PersonaHerramienta | null>(null);
+  const [buscaPersona, setBuscaPersona] = useState("");
+  const [elegidas, setElegidas] = useState<string[]>(preseleccion);
+  const [buscaPieza, setBuscaPieza] = useState("");
   const [proyecto, setProyecto] = useState("");
   const [buscaObra, setBuscaObra] = useState("");
-  const [responsable, setResponsable] = useState<string | null>(null);
-  const [nombre, setNombre] = useState("");
   const [devolver, setDevolver] = useState("");
   const [nota, setNota] = useState("");
   const [credencial, setCredencial] = useState<PersonaCredencial | null>(null);
   const { data: personas = [] } = useQuery({
-    queryKey: ["directorio-activo"],
+    queryKey: ["herramienta-personas"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("v_directorio").select("id, nombre, rol").eq("activo", true).order("nombre");
+      const { data, error } = await supabase.rpc("fn_herramienta_personas");
       if (error) throw error;
-      return (data ?? []) as { id: string; nombre: string; rol: string }[];
+      return (data ?? []) as PersonaHerramienta[];
     },
   });
-  const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const sinAcentos = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const opcionesPersona = personas
+    .filter((p) => !buscaPersona || sinAcentos(p.nombre).includes(sinAcentos(buscaPersona)))
+    .slice(0, 40)
+    .map((p, i) => ({
+      clave: String(i),
+      titulo: p.nombre,
+      detalle: [p.puesto, p.empresa, p.profile_id ? null : "sin cuenta", p.piezas_a_cargo ? `${p.piezas_a_cargo} a su cargo` : null].filter(Boolean).join(" · "),
+      persona: p,
+    }));
   const opcionesObra = obras
     .filter((o) => !buscaObra || sinAcentos(o.nombre).includes(sinAcentos(buscaObra)))
     .slice(0, 30)
     .map((o) => ({ clave: o.id, titulo: o.nombre, detalle: o.empresas?.codigo ?? "" }));
-  const opcionesPersona = personas
-    .filter((p) => p.nombre && (!nombre || sinAcentos(p.nombre).includes(sinAcentos(nombre))))
-    .slice(0, 30)
-    .map((p) => ({ clave: p.id, titulo: p.nombre, detalle: p.rol }));
+
+  const aCargo = persona
+    ? piezas.filter(
+        (p) =>
+          p.estado === "asignada" &&
+          ((persona.profile_id && p.responsable_id === persona.profile_id) || (!p.responsable_id && sinAcentos(p.responsable_nombre ?? "") === sinAcentos(persona.nombre))),
+      )
+    : [];
+  const asignables = piezas
+    .filter((p) => p.estado === "disponible" || elegidas.includes(p.id))
+    .filter((p) => {
+      if (!buscaPieza.trim()) return true;
+      const t = sinAcentos(buscaPieza);
+      return [p.folio, p.nombre, p.marca, p.modelo, p.numero_serie, p.categoria].some((x) => x && sinAcentos(String(x)).includes(t));
+    })
+    .sort(porFolio);
+  const alternar = (id: string) => setElegidas((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
+  const piezasElegidas = piezas.filter((p) => elegidas.includes(p.id));
 
   const asignar = useMutation({
     mutationFn: async () => {
-      if (!proyecto) throw new Error("Elige la obra.");
-      if (!nombre.trim()) throw new Error("Indica quién la recibe.");
+      const nombre = (persona?.nombre ?? buscaPersona).trim();
+      if (!nombre) throw new Error("Elige a quién se le asigna.");
+      if (!elegidas.length) throw new Error("Elige al menos una herramienta del inventario.");
+      const responsable = persona?.profile_id ?? null;
       const { error } = await supabase.rpc("fn_herramienta_asignar", {
-        p_herramientas: piezas.map((p) => p.id),
-        p_proyecto: proyecto,
+        p_herramientas: elegidas,
+        p_proyecto: proyecto || null,
         p_responsable: responsable,
-        p_responsable_nombre: nombre.trim(),
+        p_responsable_nombre: nombre,
         p_devolver_el: devolver || null,
         p_nota: nota,
         p_linea: null,
       });
       if (error) throw error;
-      const obra = obras.find((o) => o.id === proyecto)?.nombre ?? "";
+      const obra = obras.find((o) => o.id === proyecto)?.nombre;
       return {
-        asignadas: piezas.map((p) => ({ ...p, estado: "asignada" as const, proyecto_id: proyecto, responsable_id: responsable, responsable_nombre: nombre.trim(), devolver_el: devolver || null })),
-        mensaje: `${piezas.length} ${piezas.length === 1 ? "pieza asignada" : "piezas asignadas"} a ${obra} (${nombre.trim()}).`,
+        asignadas: piezasElegidas.map((p) => ({ ...p, estado: "asignada" as const, proyecto_id: proyecto || null, responsable_id: responsable, responsable_nombre: nombre, devolver_el: devolver || null })),
+        mensaje: `${elegidas.length} ${elegidas.length === 1 ? "pieza asignada" : "piezas asignadas"} a ${nombre}${obra ? ` en ${obra}` : ""}.`,
       };
     },
     onSuccess: (r) => onListo(r.asignadas, r.mensaje),
@@ -1123,30 +1173,95 @@ function AsignarObra({
         asignar.mutate();
       }}
     >
-      <h2 className="font-medium text-slate-900">Asignar {piezas.length} a una obra</h2>
-      <p className="text-xs text-slate-500">{piezas.map((p) => p.folio).join(", ")}</p>
-      <LectorCredencial
-        titulo="Credencial de quien recibe"
-        onLeida={(p) => {
-          setCredencial(p);
-          setResponsable(p.profile_id);
-          setNombre(p.nombre);
-        }}
-      />
-      {credencial && (
-        <FichaCredencial persona={credencial}>
-          {credencial.herramientas.length > 0 ? (
-            <p className="mt-1 text-xs text-slate-600">
-              Ya tiene a su cargo: {credencial.herramientas.map((h) => `${h.folio} ${h.nombre}${h.obra ? ` (${h.obra})` : ""}`).join("; ")}
-            </p>
-          ) : (
-            <p className="mt-1 text-xs text-slate-600">No tiene herramienta a su cargo.</p>
-          )}
-        </FichaCredencial>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <h2 className="font-medium text-slate-900">Asignar herramienta a una persona</h2>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-slate-700">1. ¿A quién?</p>
+        <LectorCredencial
+          titulo="Credencial de quien recibe"
+          onLeida={(p) => {
+            setCredencial(p);
+            const enLista = personas.find((x) => x.profile_id === p.profile_id);
+            setPersona(enLista ?? { personal_id: null, profile_id: p.profile_id, nombre: p.nombre, puesto: null, empresa: null, piezas_a_cargo: p.herramientas.length });
+            setBuscaPersona(p.nombre);
+          }}
+        />
+        {credencial && <FichaCredencial persona={credencial} />}
+        <CampoBuscador
+          value={buscaPersona}
+          onChange={(t) => {
+            setBuscaPersona(t);
+            setPersona(null);
+            setCredencial(null);
+          }}
+          opciones={opcionesPersona}
+          onElegir={(clave) => {
+            const op = opcionesPersona.find((o) => o.clave === clave);
+            if (!op) return;
+            setPersona(op.persona);
+            setBuscaPersona(op.persona.nombre);
+          }}
+          placeholder="Escribe el nombre de la persona (con o sin cuenta en el sistema)…"
+          className={`${campo} w-full`}
+          vacio="Nadie con ese nombre en el personal"
+        />
+        {persona && (
+          <p className="text-xs text-slate-600">
+            {persona.nombre}
+            {persona.puesto ? ` · ${persona.puesto}` : ""}
+            {persona.empresa ? ` · ${persona.empresa}` : ""}
+            {!persona.profile_id && <span className="text-amber-700"> · sin cuenta en el sistema (no la verá en su pantalla, pero sí queda a su cargo)</span>}
+            {aCargo.length > 0 ? ` · ya tiene a su cargo: ${aCargo.map((h) => `${h.folio} ${h.nombre}`).join("; ")}` : " · no tiene herramienta a su cargo"}
+          </p>
+        )}
+        {!persona && buscaPersona.trim() && <p className="text-xs text-amber-700">No está en el personal: se asignará con ese nombre escrito.</p>}
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-slate-700">
+          2. ¿Qué herramienta? <span className="font-normal text-slate-500">({elegidas.length} elegidas · {piezas.filter((p) => p.estado === "disponible").length} disponibles en inventario)</span>
+        </p>
+        <input className={`${campo} w-full`} placeholder="Busca por folio, nombre, marca o serie — o escanea la etiqueta y Enter" value={buscaPieza}
+          onChange={(e) => setBuscaPieza(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            const exacta = piezas.find((p) => p.folio.toUpperCase() === buscaPieza.trim().toUpperCase() && (p.estado === "disponible" || p.estado === "asignada"));
+            if (exacta) {
+              if (!elegidas.includes(exacta.id)) alternar(exacta.id);
+              setBuscaPieza("");
+            }
+          }}
+        />
+        <div className="max-h-72 overflow-y-auto rounded border border-slate-200">
+          <table className="w-full text-sm">
+            <tbody>
+              {asignables.map((p) => (
+                <tr key={p.id} className={`border-t border-slate-100 ${elegidas.includes(p.id) ? "bg-sky-50" : ""}`}>
+                  <td className="w-8 px-2 py-1">
+                    <input type="checkbox" checked={elegidas.includes(p.id)} onChange={() => alternar(p.id)} />
+                  </td>
+                  <td className="px-2 py-1 font-mono text-xs">{p.folio}</td>
+                  <td className="px-2 py-1">
+                    {p.nombre}
+                    <span className="text-xs text-slate-500">{[p.marca, p.modelo].filter(Boolean).length ? ` · ${[p.marca, p.modelo].filter(Boolean).join(" ")}` : ""}</span>
+                  </td>
+                  <td className="px-2 py-1 text-xs text-slate-500">{p.estado === "asignada" ? `traspaso: hoy con ${p.responsable_nombre ?? "—"}` : "disponible"}</td>
+                </tr>
+              ))}
+              {asignables.length === 0 && (
+                <tr>
+                  <td className="px-2 py-3 text-center text-xs text-slate-400">No hay herramienta disponible con esa búsqueda.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm">
-          <span className="text-slate-600">Obra</span>
+          <span className="text-slate-600">Obra (opcional)</span>
           <CampoBuscador
             value={buscaObra}
             onChange={(t) => {
@@ -1158,28 +1273,10 @@ function AsignarObra({
               setProyecto(id);
               setBuscaObra(obras.find((o) => o.id === id)?.nombre ?? "");
             }}
-            placeholder="Escribe el nombre de la obra…"
+            placeholder="Si es para una obra, escríbela"
             className={`${campo} w-full`}
             vacio="Sin obras con ese nombre"
           />
-        </label>
-        <label className="text-sm">
-          <span className="text-slate-600">Recibe (responsable)</span>
-          <CampoBuscador
-            value={nombre}
-            onChange={(t) => {
-              setNombre(t);
-              setResponsable(null);
-            }}
-            opciones={opcionesPersona}
-            onElegir={(id) => {
-              setResponsable(id);
-              setNombre(personas.find((p) => p.id === id)?.nombre ?? "");
-            }}
-            placeholder="Supervisor o persona que la recibe"
-            className={`${campo} w-full`}
-          />
-          {!responsable && nombre.trim() && <span className="text-xs text-amber-700">Sin cuenta en el sistema: no la verá en su pantalla.</span>}
         </label>
         <label className="text-sm">
           <span className="text-slate-600">Regresa el</span>
@@ -1191,8 +1288,8 @@ function AsignarObra({
         </label>
       </div>
       <div className="flex gap-2">
-        <button type="submit" className={boton} disabled={asignar.isPending || !proyecto}>
-          {asignar.isPending ? "Asignando…" : "Asignar y ver resguardo"}
+        <button type="submit" className={boton} disabled={asignar.isPending || !elegidas.length || !(persona || buscaPersona.trim())}>
+          {asignar.isPending ? "Asignando…" : `Asignar ${elegidas.length || ""} y ver resguardo`}
         </button>
         <button type="button" className={botonSuave} onClick={onCerrar}>
           Cancelar

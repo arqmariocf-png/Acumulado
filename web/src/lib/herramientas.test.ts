@@ -103,3 +103,19 @@ test("etiquetas con código de barras del folio", () => {
   assert.match(html, /<svg[^>]*>.*HE-CSC-0001<\/text><\/svg>/s);
   assert.match(html, /Rotomartillo/);
 });
+
+test("resguardo a una persona sin obra no menciona obra", () => {
+  const html = htmlResguardo({
+    empresa_nombre: "Constructora",
+    empresa_codigo: "CSC",
+    obra: "",
+    responsable: "Rafael Ortiz",
+    fecha: "2026-12-01",
+    folio_solicitud: null,
+    entrega_nombre: "Alma",
+    piezas: [lista[0]],
+  });
+  assert.match(html, /para el desempeño de su trabajo/);
+  assert.doesNotMatch(html, /en la obra <strong><\/strong>/);
+  assert.match(html, /<title>Resguardo de herramienta · Rafael Ortiz<\/title>/);
+});

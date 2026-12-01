@@ -13,10 +13,12 @@ import { EquipoProteccion } from "./rh/EquipoProteccion";
 import { Accesos } from "./rh/Accesos";
 import { PestanaDocumentos } from "./rh/Expediente";
 import { KpiActividades, KpiChecador, KpiVacantes } from "./rh/KpisRh";
-import { htmlFiniquito, sueldoSemanalDesde } from "../lib/documentosRh";
+import { htmlFiniquito, revisarSalarios, salarioReal, sueldoSemanalDesde } from "../lib/documentosRh";
 import { esRh, esRhDirectivo } from "../lib/modulos";
 import { abrirParaImprimir } from "../lib/imprimir";
 import { patronDe } from "./MisDocumentos";
+import { COLOR_ESTADO, hoyMx, useCredencialesCliente } from "./rh/CredencialesCliente";
+import { peorEstadoPorPersona } from "../lib/credencialesCliente";
 import type {
   AsignacionDiaria,
   Contratacion,
@@ -329,6 +331,8 @@ function PestanaPersonal() {
   });
 
   const listado = (personal ?? []).filter((p) => mostrarBajas || p.activo);
+  const { data: credenciales } = useCredencialesCliente();
+  const credPorPersona = peorEstadoPorPersona(credenciales ?? [], hoyMx());
   const bajas = (personal ?? []).filter((p) => !p.activo).length;
 
   // Carta finiquito: toda baja la necesita. Se genera desde aquí con la
@@ -383,6 +387,9 @@ function PestanaPersonal() {
       curp: oVacio(fd, "curp"),
       rfc: oVacio(fd, "rfc"),
       nss: oVacio(fd, "nss"),
+      talla_camisa: oVacio(fd, "talla_camisa"),
+      talla_pantalon: oVacio(fd, "talla_pantalon"),
+      talla_calzado: oVacio(fd, "talla_calzado"),
       domicilio_particular: oVacio(fd, "domicilio_particular"),
       domicilio_notificaciones: oVacio(fd, "domicilio_notificaciones"),
       ine_numero_identificacion: oVacio(fd, "ine_numero_identificacion"),
@@ -492,6 +499,27 @@ function PestanaPersonal() {
               <label className={etiquetaCampo}>INE — Clave de elector</label>
               <input name="ine_clave_elector" defaultValue={dv("ine_clave_elector")} className={campoTexto} />
             </div>
+          </fieldset>
+
+          <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <legend className="mb-2 text-sm font-semibold text-slate-700">Tallas (uniforme y equipo de protección)</legend>
+            <div>
+              <label className={etiquetaCampo}>Camisa / playera</label>
+              <input name="talla_camisa" defaultValue={dv("talla_camisa")} list="tallas-camisa" placeholder="CH, M, G, XL…" className={campoTexto} />
+            </div>
+            <div>
+              <label className={etiquetaCampo}>Pantalón</label>
+              <input name="talla_pantalon" defaultValue={dv("talla_pantalon")} placeholder="Ej. 32" className={campoTexto} />
+            </div>
+            <div>
+              <label className={etiquetaCampo}>Calzado</label>
+              <input name="talla_calzado" defaultValue={dv("talla_calzado")} placeholder="Ej. 27" className={campoTexto} />
+            </div>
+            <datalist id="tallas-camisa">
+              {["XCH", "CH", "M", "G", "XG", "XXG"].map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
           </fieldset>
 
           <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -663,8 +691,28 @@ function PestanaPersonal() {
                       sin contacto de emergencia
                     </span>
                   )}
+                  {(() => {
+                    const cr = credPorPersona.get(p.id);
+                    if (!cr || !p.activo || (cr.estado !== "vencida" && cr.estado !== "por_vencer")) return null;
+                    return (
+                      <Link
+                        to={`/rh?tab=documentos&personal=${p.id}`}
+                        className={`ml-2 rounded border px-1.5 py-0.5 text-[10px] font-medium ${COLOR_ESTADO[cr.estado]}`}
+                        title="Credenciales de clientes: ver en su expediente"
+                      >
+                        {cr.estado === "vencida" ? "credencial de cliente vencida" : "credencial de cliente por vencer"}
+                      </Link>
+                    );
+                  })()}
                 </td>
-                <td className="px-3 py-2">{p.puesto ?? "—"}</td>
+                <td className="px-3 py-2">
+                  {p.puesto ?? "—"}
+                  {(p.talla_camisa || p.talla_pantalon || p.talla_calzado) && (
+                    <div className="text-[11px] text-slate-500">
+                      Tallas: {[p.talla_camisa && `camisa ${p.talla_camisa}`, p.talla_pantalon && `pantalón ${p.talla_pantalon}`, p.talla_calzado && `calzado ${p.talla_calzado}`].filter(Boolean).join(" · ")}
+                    </div>
+                  )}
+                </td>
                 <td className="px-3 py-2">{p.fecha_ingreso}</td>
                 <td className="px-3 py-2">{p.telefono ?? "—"}</td>
                 <td className="px-3 py-2">
@@ -940,10 +988,12 @@ function useContrataciones() {
         .select("*, personal:personal_id(nombre), empresa:empresa_id(nombre)")
         .order("fecha_inicio", { ascending: false });
       if (error) throw error;
-      return data as (Contratacion & { personal: { nombre: string } | null; empresa: { nombre: string } | null })[];
+      return data as ContratacionLista[];
     },
   });
 }
+
+type ContratacionLista = Contratacion & { personal: { nombre: string } | null; empresa: { nombre: string } | null };
 
 /** Estado del acceso al sistema de la persona contratada (cuenta creada o
  * qué falta del expediente); la gestión completa vive en la pestaña
@@ -970,6 +1020,20 @@ function PestanaContrataciones() {
   const { data: contrataciones, isLoading } = useContrataciones();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  // Salarios del formulario: el real (fiscal + no fiscal) se muestra en una
+  // casilla que no se edita.
+  const [frecuenciaForm, setFrecuenciaForm] = useState<FrecuenciaPago>("semanal");
+  const [tipoForm, setTipoForm] = useState<TipoContrato>("laboral_determinado");
+  const indeterminado = tipoForm === "laboral_indeterminado";
+  const { perfil } = useAuth();
+  const corrigeSueldos = perfil?.rol === "admin" || (perfil?.modulos ?? []).includes("rh_sueldos");
+  const [corrigiendo, setCorrigiendo] = useState<ContratacionLista | null>(null);
+  const [fiscalTxt, setFiscalTxt] = useState("");
+  const [noFiscalTxt, setNoFiscalTxt] = useState("");
+  const numeroOVacio = (t: string) => (t.trim() === "" ? null : Number(t));
+  const real = salarioReal(frecuenciaForm, numeroOVacio(fiscalTxt), numeroOVacio(noFiscalTxt));
+  const [bajaDe, setBajaDe] = useState<ContratacionLista | null>(null);
+  const [verBajas, setVerBajas] = useState(false);
 
   const crear = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
@@ -982,26 +1046,99 @@ function PestanaContrataciones() {
     onError: (err) => setError((err as Error).message),
   });
 
+  // Baja del contrato (RH): estatus 'rescindido' con fecha y motivo; la base
+  // guarda quién y cuándo. Opcionalmente también da de baja a la persona.
+  const darBaja = useMutation({
+    mutationFn: async (v: { contrato: ContratacionLista; fecha: string; motivo: string; bajaPersona: boolean }) => {
+      const { data, error } = await supabase
+        .from("contrataciones")
+        .update({ estatus: "rescindido", baja_fecha: v.fecha, baja_motivo: v.motivo })
+        .eq("id", v.contrato.id)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("No se pudo dar de baja el contrato (sin permiso).");
+      if (v.bajaPersona) {
+        const { error: e2 } = await supabase
+          .from("personal")
+          .update({ activo: false, fecha_baja: v.fecha, motivo_baja: v.motivo })
+          .eq("id", v.contrato.personal_id);
+        if (e2) throw new Error(`El contrato quedó dado de baja, pero no la persona: ${e2.message}`);
+      }
+    },
+    onSuccess: () => {
+      setBajaDe(null);
+      queryClient.invalidateQueries({ queryKey: ["rh-contrataciones"] });
+      queryClient.invalidateQueries({ queryKey: ["rh-personal"] });
+    },
+    onError: (err) => setError((err as Error).message),
+  });
+
+  const reactivar = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from("contrataciones").update({ estatus: "vigente" }).eq("id", id).select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("No se pudo reactivar el contrato (sin permiso).");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["rh-contrataciones"] }),
+    onError: (err) => setError((err as Error).message),
+  });
+
+  function onSubmitBaja(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!bajaDe) return;
+    setError(null);
+    const fd = new FormData(e.currentTarget);
+    const motivo = String(fd.get("motivo") ?? "otro");
+    const nota = String(fd.get("nota") ?? "").trim();
+    darBaja.mutate({
+      contrato: bajaDe,
+      fecha: String(fd.get("fecha_baja") || hoyIso()),
+      motivo: nota ? `${motivo}: ${nota}` : motivo,
+      bajaPersona: fd.get("baja_persona") === "on",
+    });
+  }
+
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     const fd = new FormData(e.currentTarget);
     const frecuencia = (fd.get("frecuencia_pago") === "quincenal" ? "quincenal" : "semanal") as FrecuenciaPago;
-    const sueldoPeriodo = Number(fd.get("sueldo_periodo"));
-    crear.mutate({
-      personal_id: fd.get("personal_id"),
-      empresa_id: fd.get("empresa_id"),
-      puesto: fd.get("puesto"),
-      frecuencia_pago: frecuencia,
-      sueldo_periodo: sueldoPeriodo,
-      sueldo_semanal: sueldoSemanalDesde(frecuencia, sueldoPeriodo),
-      sueldo_no_fiscal_periodo: fd.get("sueldo_no_fiscal_periodo") ? Number(fd.get("sueldo_no_fiscal_periodo")) : null,
-      fecha_inicio: fd.get("fecha_inicio"),
-      duracion_dias: Number(fd.get("duracion_dias")),
-      tipo_contrato: fd.get("tipo_contrato"),
-    });
-    (e.target as HTMLFormElement).reset();
+    const fiscal = numeroOVacio(fiscalTxt);
+    const noFiscal = numeroOVacio(noFiscalTxt);
+    const problema = revisarSalarios(fiscal, noFiscal);
+    if (problema) {
+      setError(problema);
+      return;
+    }
+    const form = e.currentTarget;
+    crear.mutate(
+      {
+        personal_id: fd.get("personal_id"),
+        empresa_id: fd.get("empresa_id"),
+        puesto: fd.get("puesto"),
+        frecuencia_pago: frecuencia,
+        sueldo_periodo: fiscal,
+        sueldo_semanal: fiscal == null ? null : sueldoSemanalDesde(frecuencia, fiscal),
+        sueldo_no_fiscal_periodo: noFiscal,
+        fecha_inicio: fd.get("fecha_inicio"),
+        duracion_dias: indeterminado ? null : Number(fd.get("duracion_dias")),
+        tipo_contrato: tipoForm,
+      },
+      {
+        onSuccess: () => {
+          form.reset();
+          setFiscalTxt("");
+          setNoFiscalTxt("");
+          setFrecuenciaForm("semanal");
+          setTipoForm("laboral_determinado");
+        },
+      },
+    );
   }
+
+  const lista = (contrataciones ?? []).filter((c) => verBajas || c.estatus !== "rescindido");
+  const nBajas = (contrataciones ?? []).filter((c) => c.estatus === "rescindido").length;
+  const periodoTxt = frecuenciaForm === "quincenal" ? "quincenal" : "semanal";
 
   return (
     <div>
@@ -1034,7 +1171,7 @@ function PestanaContrataciones() {
         </div>
         <div>
           <label className={etiquetaCampo}>Tipo de contrato *</label>
-          <select name="tipo_contrato" required className={campoTexto} defaultValue="laboral_determinado">
+          <select name="tipo_contrato" required className={campoTexto} value={tipoForm} onChange={(e) => setTipoForm(e.target.value as TipoContrato)}>
             {TIPOS_CONTRATO.map((t) => (
               <option key={t.valor} value={t.valor}>
                 {t.etiqueta}
@@ -1048,29 +1185,44 @@ function PestanaContrataciones() {
         </div>
         <div>
           <label className={etiquetaCampo}>Frecuencia de pago *</label>
-          <select name="frecuencia_pago" required className={campoTexto} defaultValue="semanal">
+          <select name="frecuencia_pago" required className={campoTexto} value={frecuenciaForm} onChange={(e) => setFrecuenciaForm(e.target.value === "quincenal" ? "quincenal" : "semanal")}>
             <option value="semanal">Semanal</option>
             <option value="quincenal">Quincenal</option>
           </select>
         </div>
         <div>
-          <label className={etiquetaCampo}>Salario fiscal por periodo *</label>
-          <input type="number" step="0.01" min="0.01" name="sueldo_periodo" required className={campoTexto} />
-          <p className="mt-0.5 text-[11px] text-slate-500">Es el único que aparece en el contrato (semana o quincena).</p>
+          <label className={etiquetaCampo}>Salario fiscal por periodo</label>
+          <input type="number" step="0.01" min="0.01" name="sueldo_periodo" value={fiscalTxt} onChange={(e) => setFiscalTxt(e.target.value)} className={campoTexto} />
+          <p className="mt-0.5 text-[11px] text-slate-500">Opcional. Es el único que aparece en el contrato (semana o quincena).</p>
         </div>
         <div>
           <label className={etiquetaCampo}>Salario no fiscal por periodo</label>
-          <input type="number" step="0.01" min="0" name="sueldo_no_fiscal_periodo" className={campoTexto} />
+          <input type="number" step="0.01" min="0" name="sueldo_no_fiscal_periodo" value={noFiscalTxt} onChange={(e) => setNoFiscalTxt(e.target.value)} className={campoTexto} />
           <p className="mt-0.5 text-[11px] text-slate-500">No va en el contrato; solo para nómina interna.</p>
+        </div>
+        <div>
+          <label className={etiquetaCampo}>Salario real por periodo (suma)</label>
+          <input
+            readOnly
+            tabIndex={-1}
+            aria-readonly="true"
+            value={real.periodo > 0 ? `$${real.periodo.toLocaleString("es-MX", { minimumFractionDigits: 2 })} ${periodoTxt}` : "—"}
+            className={`${campoTexto} cursor-not-allowed bg-slate-100 font-semibold text-slate-900`}
+          />
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Fiscal + no fiscal; se calcula solo.{frecuenciaForm === "quincenal" && real.periodo > 0 ? ` ≈ $${real.semanal.toLocaleString("es-MX")} semanal.` : ""}
+          </p>
         </div>
         <div>
           <label className={etiquetaCampo}>Fecha de inicio *</label>
           <input type="date" name="fecha_inicio" required className={campoTexto} />
         </div>
-        <div>
-          <label className={etiquetaCampo}>Duración (días) *</label>
-          <input type="number" min="1" name="duracion_dias" required className={campoTexto} />
-        </div>
+        {!indeterminado && (
+          <div>
+            <label className={etiquetaCampo}>Duración (días) *</label>
+            <input type="number" min="1" name="duracion_dias" required className={campoTexto} />
+          </div>
+        )}
         <div className="sm:col-span-3">
           {error && <p className="mb-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <button disabled={crear.isPending} className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
@@ -1080,6 +1232,68 @@ function PestanaContrataciones() {
       </form>
 
       {isLoading && <p className="text-sm text-slate-400">Cargando…</p>}
+
+      {corrigiendo && (
+        <CorregirSueldo
+          contrato={corrigiendo}
+          onCerrar={() => setCorrigiendo(null)}
+          onGuardado={() => {
+            setCorrigiendo(null);
+            queryClient.invalidateQueries({ queryKey: ["rh-contrataciones"] });
+          }}
+        />
+      )}
+
+      {bajaDe && (
+        <form onSubmit={onSubmitBaja} className="mb-4 max-w-3xl space-y-3 rounded border border-amber-300 bg-amber-50 p-4">
+          <p className="text-sm font-medium text-slate-800">
+            Dar de baja el contrato de {bajaDe.personal?.nombre ?? "la persona"} · {bajaDe.empresa?.nombre ?? ""} · {bajaDe.puesto}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className={etiquetaCampo}>Fecha de baja</label>
+              <input type="date" name="fecha_baja" required defaultValue={hoyIso()} className={campoTexto} />
+            </div>
+            <div>
+              <label className={etiquetaCampo}>Motivo</label>
+              <select name="motivo" required className={campoTexto}>
+                <option value="renuncia">Renuncia</option>
+                <option value="termino_contrato">Término de contrato</option>
+                <option value="despido">Despido</option>
+                <option value="abandono">Abandono de trabajo</option>
+                <option value="mutuo_acuerdo">Mutuo acuerdo</option>
+                <option value="cambio_contrato">Cambio de contrato o de empresa</option>
+                <option value="otro">Otro</option>
+              </select>
+            </div>
+            <div>
+              <label className={etiquetaCampo}>Nota (opcional)</label>
+              <input name="nota" className={campoTexto} placeholder="Ej. pasa a contrato indeterminado" />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="baja_persona" defaultChecked />
+            Dar de baja también a la persona: deja de estar activa en Personal, sus documentos pasan a "Archivados" y queda pendiente su carta finiquito
+          </label>
+          <p className="text-xs text-slate-600">El contrato no se borra: queda en la lista como "baja" con la fecha, el motivo y quién la dio. Se puede reactivar.</p>
+          {error && <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <div className="flex gap-2">
+            <button disabled={darBaja.isPending} className="rounded bg-amber-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+              {darBaja.isPending ? "Guardando…" : "Confirmar baja del contrato"}
+            </button>
+            <button type="button" onClick={() => setBajaDe(null)} className="rounded border border-slate-300 px-4 py-2 text-sm text-slate-700">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {nBajas > 0 && (
+        <label className="mb-2 flex items-center gap-2 text-xs text-slate-600">
+          <input type="checkbox" checked={verBajas} onChange={(e) => setVerBajas(e.target.checked)} />
+          Mostrar contratos dados de baja ({nBajas})
+        </label>
+      )}
 
       <div className="overflow-x-auto rounded border border-slate-200 bg-white">
         <table className="w-full text-sm">
@@ -1094,31 +1308,88 @@ function PestanaContrataciones() {
               <th className="px-3 py-2">Fin</th>
               <th className="px-3 py-2">Estatus</th>
               <th className="px-3 py-2">Acceso al sistema</th>
+              <th className="px-3 py-2"></th>
             </tr>
           </thead>
           <tbody>
-            {contrataciones?.map((c) => (
-              <tr key={c.id} className="border-t border-slate-100">
+            {lista.map((c) => (
+              <tr key={c.id} className={`border-t border-slate-100 ${c.estatus === "rescindido" ? "bg-slate-50 text-slate-500" : ""}`}>
                 <td className="px-3 py-2">{c.personal?.nombre ?? "—"}</td>
                 <td className="px-3 py-2">{c.empresa?.nombre ?? "—"}</td>
                 <td className="px-3 py-2">{ETIQUETA_TIPO_CONTRATO[c.tipo_contrato] ?? c.tipo_contrato}</td>
                 <td className="px-3 py-2">{c.puesto}</td>
                 <td className="whitespace-nowrap px-3 py-2 text-right">
-                  ${(c.sueldo_periodo ?? c.sueldo_semanal).toLocaleString("es-MX")} {c.frecuencia_pago === "quincenal" ? "quincenal" : "semanal"}
-                  {c.frecuencia_pago === "quincenal" && <div className="text-xs text-slate-400">≈ ${c.sueldo_semanal.toLocaleString("es-MX")} semanal</div>}
-                  {c.sueldo_no_fiscal_periodo != null && <div className="text-xs text-slate-500">+ ${Number(c.sueldo_no_fiscal_periodo).toLocaleString("es-MX")} no fiscal</div>}
+                  <div className="font-medium text-slate-900">
+                    ${Number(c.sueldo_total_periodo ?? 0).toLocaleString("es-MX")} {c.frecuencia_pago === "quincenal" ? "quincenal" : "semanal"}
+                    <span className="ml-1 text-[11px] font-normal text-slate-400">real</span>
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    fiscal {c.sueldo_periodo != null ? `$${Number(c.sueldo_periodo).toLocaleString("es-MX")}` : "—"}
+                    {" · "}no fiscal {c.sueldo_no_fiscal_periodo != null ? `$${Number(c.sueldo_no_fiscal_periodo).toLocaleString("es-MX")}` : "—"}
+                  </div>
+                  {c.frecuencia_pago === "quincenal" && <div className="text-xs text-slate-400">≈ ${Number(c.sueldo_total_semanal ?? 0).toLocaleString("es-MX")} semanal</div>}
+                  {c.sueldo_corregido_por_nombre && <div className="text-[11px] text-slate-400">corrigió {c.sueldo_corregido_por_nombre}</div>}
+                  {corrigeSueldos && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setCorrigiendo(c);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="mt-0.5 text-[11px] text-sky-700 underline"
+                    >
+                      corregir sueldo
+                    </button>
+                  )}
                 </td>
                 <td className="px-3 py-2">{c.fecha_inicio}</td>
-                <td className="px-3 py-2">{c.fecha_fin}</td>
-                <td className="px-3 py-2">{c.estatus}</td>
+                <td className="px-3 py-2">{c.fecha_fin ?? <span className="text-slate-500">indefinido</span>}</td>
+                <td className="px-3 py-2">
+                  {c.estatus === "rescindido" ? (
+                    <span className="text-xs">
+                      <span className="font-medium text-amber-800">baja {c.baja_fecha ?? ""}</span>
+                      {c.baja_motivo && <div>{c.baja_motivo.replace(/_/g, " ")}</div>}
+                      {c.baja_por_nombre && <div className="text-slate-400">por {c.baja_por_nombre}</div>}
+                    </span>
+                  ) : (
+                    c.estatus
+                  )}
+                </td>
                 <td className="px-3 py-2 text-xs">
                   <AccesoContratacion personalId={c.personal_id} />
                 </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right">
+                  {c.estatus === "rescindido" ? (
+                    <button
+                      type="button"
+                      disabled={reactivar.isPending}
+                      onClick={() => {
+                        if (window.confirm(`¿Reactivar el contrato de ${c.personal?.nombre ?? "esta persona"}?`)) reactivar.mutate(c.id);
+                      }}
+                      className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100"
+                    >
+                      Reactivar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setBajaDe(c);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="rounded border border-amber-300 px-2 py-1 text-xs text-amber-800 hover:bg-amber-50"
+                    >
+                      Dar de baja
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
-            {contrataciones?.length === 0 && (
+            {lista.length === 0 && !isLoading && (
               <tr>
-                <td colSpan={9} className="px-3 py-6 text-center text-slate-400">
+                <td colSpan={10} className="px-3 py-6 text-center text-slate-400">
                   Todavía no hay contrataciones registradas.
                 </td>
               </tr>
@@ -1130,6 +1401,90 @@ function PestanaContrataciones() {
   );
 }
 
+
+/** Corrección de salarios de un contrato ya capturado: solo quien tiene el
+ * permiso por persona 'rh_sueldos' (Eréndira) o admin; la base lo exige
+ * (trigger contrataciones_guarda_sueldos) y guarda quién corrigió. */
+function CorregirSueldo({ contrato, onCerrar, onGuardado }: { contrato: ContratacionLista; onCerrar: () => void; onGuardado: () => void }) {
+  const [frecuencia, setFrecuencia] = useState<FrecuenciaPago>(contrato.frecuencia_pago);
+  const [fiscalTxt, setFiscalTxt] = useState(contrato.sueldo_periodo != null ? String(contrato.sueldo_periodo) : "");
+  const [noFiscalTxt, setNoFiscalTxt] = useState(contrato.sueldo_no_fiscal_periodo != null ? String(contrato.sueldo_no_fiscal_periodo) : "");
+  const [error, setError] = useState<string | null>(null);
+  const num = (t: string) => (t.trim() === "" ? null : Number(t));
+  const real = salarioReal(frecuencia, num(fiscalTxt), num(noFiscalTxt));
+  const guardar = useMutation({
+    mutationFn: async () => {
+      const fiscal = num(fiscalTxt);
+      const noFiscal = num(noFiscalTxt);
+      const problema = revisarSalarios(fiscal, noFiscal);
+      if (problema) throw new Error(problema);
+      const { data, error } = await supabase
+        .from("contrataciones")
+        .update({
+          frecuencia_pago: frecuencia,
+          sueldo_periodo: fiscal,
+          sueldo_semanal: fiscal == null ? null : sueldoSemanalDesde(frecuencia, fiscal),
+          sueldo_no_fiscal_periodo: noFiscal,
+        })
+        .eq("id", contrato.id)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("No se pudo guardar (sin permiso).");
+    },
+    onSuccess: onGuardado,
+    onError: (e) => setError((e as Error).message),
+  });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        guardar.mutate();
+      }}
+      className="mb-4 max-w-3xl space-y-3 rounded border border-sky-300 bg-sky-50 p-4"
+    >
+      <p className="text-sm font-medium text-slate-800">
+        Corregir sueldo · {contrato.personal?.nombre ?? ""} · {contrato.empresa?.nombre ?? ""} · {contrato.puesto}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div>
+          <label className={etiquetaCampo}>Frecuencia</label>
+          <select value={frecuencia} onChange={(e) => setFrecuencia(e.target.value === "quincenal" ? "quincenal" : "semanal")} className={campoTexto}>
+            <option value="semanal">Semanal</option>
+            <option value="quincenal">Quincenal</option>
+          </select>
+        </div>
+        <div>
+          <label className={etiquetaCampo}>Salario fiscal</label>
+          <input type="number" step="0.01" min="0.01" value={fiscalTxt} onChange={(e) => setFiscalTxt(e.target.value)} className={campoTexto} />
+        </div>
+        <div>
+          <label className={etiquetaCampo}>Salario no fiscal</label>
+          <input type="number" step="0.01" min="0" value={noFiscalTxt} onChange={(e) => setNoFiscalTxt(e.target.value)} className={campoTexto} />
+        </div>
+        <div>
+          <label className={etiquetaCampo}>Salario real (suma)</label>
+          <input
+            readOnly
+            tabIndex={-1}
+            value={real.periodo > 0 ? `$${real.periodo.toLocaleString("es-MX", { minimumFractionDigits: 2 })}` : "—"}
+            className={`${campoTexto} cursor-not-allowed bg-slate-100 font-semibold`}
+          />
+        </div>
+      </div>
+      <p className="text-xs text-slate-600">Queda registrado quién corrigió y cuándo. Si ya se imprimió el contrato, vuelve a imprimirlo con el salario correcto.</p>
+      {error && <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <div className="flex gap-2">
+        <button disabled={guardar.isPending} className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          {guardar.isPending ? "Guardando…" : "Guardar corrección"}
+        </button>
+        <button type="button" onClick={onCerrar} className="rounded border border-slate-300 px-4 py-2 text-sm text-slate-700">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
 
 // ── Checador: marcas, correcciones y sitios ───────────────────────────────
 

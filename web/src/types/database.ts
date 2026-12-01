@@ -282,6 +282,9 @@ export interface Personal {
   created_at: string;
   /** Datos que llegan del expediente (extraídos de los documentos). */
   nss: string | null;
+  talla_camisa: string | null;
+  talla_pantalon: string | null;
+  talla_calzado: string | null;
   licencia_chofer_numero: string | null;
   licencia_chofer_vigencia: string | null;
   /** Cuenta de acceso vinculada -- una vez que la tiene, puede checar
@@ -327,15 +330,29 @@ export interface Contratacion {
   personal_id: string;
   empresa_id: string;
   puesto: string;
-  sueldo_semanal: number;
+  /** Semanal del salario fiscal; null si el contrato no lleva salario fiscal. */
+  sueldo_semanal: number | null;
   /** Semanal o quincenal; sueldo_periodo es lo que se paga en cada periodo. */
   frecuencia_pago: FrecuenciaPago;
+  /** Salario fiscal por periodo (opcional). */
   sueldo_periodo: number | null;
   /** Salario NO fiscal por periodo; no aparece en el contrato. */
   sueldo_no_fiscal_periodo: number | null;
+  /** Salario real = fiscal + no fiscal; lo calcula la base. */
+  sueldo_total_periodo: number;
+  sueldo_total_semanal: number;
+  /** Baja del contrato (estatus 'rescindido'). */
+  baja_fecha: string | null;
+  baja_motivo: string | null;
+  baja_por_nombre: string | null;
+  baja_en: string | null;
+  /** Última corrección de salario (solo con permiso rh_sueldos). */
+  sueldo_corregido_en: string | null;
+  sueldo_corregido_por_nombre: string | null;
   fecha_inicio: string;
-  duracion_dias: number;
-  fecha_fin: string;
+  /** null en contratos por tiempo indeterminado (sin fecha de fin). */
+  duracion_dias: number | null;
+  fecha_fin: string | null;
   estatus: "vigente" | "vencido" | "rescindido" | "renovado";
   tipo_contrato: TipoContrato;
   contrato_storage_path: string | null;
