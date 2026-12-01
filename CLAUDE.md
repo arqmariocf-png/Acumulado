@@ -5039,3 +5039,13 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   Probado en rollback como Alma: 91 personas (19 sin cuenta), asigna HE-CSC-0001
   a Rafael Ortiz sin obra; RH no ve la lista. Al 1-dic las 146 piezas están
   disponibles.
+- **Fernanda: alta de obras y asignar herramienta (1-dic-2026, Mario:
+  "Fernanda dale la opción de que pueda dar de alta proyectos"; "el ejercicio de
+  asignar una herramienta al personal")**: alta de obras ya la tenía (responsable
+  con MCF + CSC por `alcance_propio`; probado: MCF y CSC sí, AEP no; se crea su
+  tablero). Se le dio permiso por persona 'herramienta' (por SQL): ve las 137
+  piezas de CSC (las 9 de ERG no, fuera de su alcance) y las 91 personas, y
+  asigna (probado en rollback). Supervisores con herramienta: Mario lo pidió y
+  quedó en pausa por su "Fernanda va a hacer el ejercicio"; para dárselo hay que
+  abrirles las piezas de la organización (Andrés, Guadalupe y José Antonio no
+  tienen empresa).
