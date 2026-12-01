@@ -5049,3 +5049,23 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   quedó en pausa por su "Fernanda va a hacer el ejercicio"; para dárselo hay que
   abrirles las piezas de la organización (Andrés, Guadalupe y José Antonio no
   tienen empresa).
+  **"No le sale a Fernanda" (1-dic, mismo día)**: la base sí le servía; la
+  pantalla abría en Solicitudes (el botón vivía solo en Inventario) y su empresa
+  activa era MCF, que no tiene piezas, así que el inventario salía vacío. Ahora
+  "Asignar herramienta a una persona" está arriba de la pantalla en cualquier
+  pestaña (abre Inventario con el panel), el panel ofrece las piezas de TODAS
+  las empresas de quien asigna (no solo la elegida arriba) y, si la empresa
+  elegida no tiene herramienta, un aviso dice dónde está con liga para cambiar.
+- **Equipos por supervisor (1-dic-2026, Mario: "deja que Fernando de recursos
+  humanos pueda reasignar supervisores y a su vez gente de los supervisores")**:
+  RH › Accesos › **Equipos por supervisor** (`/rh?tab=equipos`,
+  `pages/rh/EquiposSupervisor.tsx`; `lib/equiposSupervisor.ts` con pruebas:
+  `agruparEquipos`, `candidatosJefe`, `revisarMovimiento` —no su propio jefe ni
+  círculos—, `filtrarPersonas`): cada jefe con su gente (de
+  `v_personal_accesos`; con o sin cuenta) y "Sin jefe directo"; buscador "con
+  quién está"; marcar gente y "Mover" a otro supervisor en bloque; y "<jefe>
+  reporta a" para reasignar al propio supervisor. Es `personal.
+  supervisor_profile_id` (update directo; RLS de personal ya dejaba a RH).
+  Cambian RH directivo (Fernando, Eréndira, Laura por permiso rh); Raúl solo
+  consulta. Probado como Fernando en rollback: pasa los 9 de Jonathan Cáceres a
+  Andrés.

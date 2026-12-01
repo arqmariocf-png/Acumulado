@@ -11,6 +11,7 @@ import { PerfilesJornada } from "./rh/PerfilesJornada";
 import { SolicitudesNda } from "./rh/SolicitudesNda";
 import { EquipoProteccion } from "./rh/EquipoProteccion";
 import { Accesos } from "./rh/Accesos";
+import { EquiposSupervisor } from "./rh/EquiposSupervisor";
 import { PestanaDocumentos } from "./rh/Expediente";
 import { KpiActividades, KpiChecador, KpiVacantes } from "./rh/KpisRh";
 import { htmlFiniquito, revisarSalarios, salarioReal, sueldoSemanalDesde } from "../lib/documentosRh";
@@ -26,7 +27,7 @@ import type {
   Personal,
   TipoContrato, FrecuenciaPago } from "../types/database";
 
-type Pestana = "personal" | "asignaciones" | "contrataciones" | "documentos" | "checador" | "kpi_checador" | "kpi_vacantes" | "kpi_actividades" | "vacantes" | "actividades" | "accesos" | "epp";
+type Pestana = "personal" | "asignaciones" | "contrataciones" | "documentos" | "checador" | "kpi_checador" | "kpi_vacantes" | "kpi_actividades" | "vacantes" | "actividades" | "accesos" | "equipos" | "epp";
 
 // Navegación de RH (Mario, 26-sep-2026): al entrar se cae en Indicadores
 // (RH directivo y admin; RH administrativo cae en Personal). Las secciones
@@ -50,6 +51,9 @@ const PESTANAS: { valor: Pestana; etiqueta: string; directivo?: boolean }[] = [
   // contraseñas temporales (Mario, 2-oct-2026); crear cuentas, rol y módulos
   // siguen siendo de RH directivo.
   { valor: "accesos", etiqueta: "Accesos al sistema" },
+  // Equipos por supervisor (1-dic-2026, Mario: Fernando reasigna supervisores
+  // y la gente de cada supervisor). Cambiar es de RH directivo.
+  { valor: "equipos", etiqueta: "Equipos por supervisor" },
 ];
 
 type Seccion = "indicadores" | "personal" | "operacion" | "gestion" | "accesos";
@@ -59,7 +63,7 @@ const SECCIONES: { clave: Seccion; etiqueta: string; descripcion: string; pestan
   { clave: "personal", etiqueta: "Personal", descripcion: "Contrato, expediente y datos", pestanas: ["contrataciones", "documentos", "personal"] },
   { clave: "operacion", etiqueta: "Operación", descripcion: "Checador, asignaciones y EPP", pestanas: ["checador", "asignaciones", "epp"] },
   { clave: "gestion", etiqueta: "Vacantes y actividades", descripcion: "Captura de vacantes y tablero", pestanas: ["vacantes", "actividades"] },
-  { clave: "accesos", etiqueta: "Accesos", descripcion: "Cuentas y roles del personal", pestanas: ["accesos"] },
+  { clave: "accesos", etiqueta: "Accesos", descripcion: "Cuentas, roles y jefe directo", pestanas: ["accesos", "equipos"] },
 ];
 
 
@@ -182,6 +186,7 @@ export function RH() {
           {pestana === "vacantes" && <Vacantes />}
           {pestana === "actividades" && <Actividades />}
           {pestana === "accesos" && <Accesos directivo={directivo} />}
+          {pestana === "equipos" && <EquiposSupervisor directivo={directivo} />}
         </div>
       </div>
     </div>
