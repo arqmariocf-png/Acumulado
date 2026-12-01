@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { useAuth, useEmpresaFiltro } from "../../lib/auth";
@@ -85,6 +85,8 @@ const campo = "rounded border border-slate-300 px-2 py-1 text-sm";
 const boton = "rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50";
 const botonSuave = "rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50";
 const porFolio = (a: { folio: string }, b: { folio: string }) => a.folio.localeCompare(b.folio, "es", { numeric: true });
+/** Código de empresa de una pieza a partir de su folio (HE-CSC-0001 → CSC). */
+const nombreEmpresaPieza = (p: { folio: string } | undefined) => (p ? p.folio.split("-")[1] ?? "otra empresa" : "otra empresa");
 
 export const operaHerramienta = (p: Profile | null) =>
   !!p && (["admin", "corporativo", "almacen", "empresa"].includes(p.rol) || (p.modulos ?? []).includes("herramienta"));
@@ -93,6 +95,8 @@ export function Herramienta() {
   const { perfil } = useAuth();
   const opera = operaHerramienta(perfil);
   const [pestana, setPestana] = useState<Pestana>("solicitudes");
+  // Abre "Asignar herramienta a una persona" desde cualquier pestaña.
+  const [abrirAsignar, setAbrirAsignar] = useState(0);
   const [empresa, setEmpresa] = useEmpresaFiltro();
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +170,20 @@ export function Herramienta() {
               : "Pide la herramienta que necesitas para tu obra y consulta lo que tienes a tu cargo."}
           </p>
         </div>
-        {opera && <SelectorEmpresa value={empresa} onChange={setEmpresa} />}
+        {opera && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className={boton}
+              onClick={() => {
+                setPestana("inventario");
+                setAbrirAsignar((n) => n + 1);
+              }}
+            >
+              Asignar herramienta a una persona
+            </button>
+            <SelectorEmpresa value={empresa} onChange={setEmpresa} />
+          </div>
+        )}
       </div>
 
       {aviso && (
@@ -215,7 +232,19 @@ export function Herramienta() {
           imprimirResguardo={imprimirResguardo}
         />
       ) : pestana === "inventario" ? (
-        <Inventario opera={opera} piezas={piezasVista} obras={obras} empresa={empresa} nombreObra={nombreObra} onAviso={setAviso} onError={setError} imprimirResguardo={imprimirResguardo} />
+        <Inventario
+          opera={opera}
+          piezas={piezasVista}
+          todasLasPiezas={piezas}
+          abrirAsignar={abrirAsignar}
+          obras={obras}
+          empresa={empresa}
+          nombreObra={nombreObra}
+          onElegirEmpresa={setEmpresa}
+          onAviso={setAviso}
+          onError={setError}
+          imprimirResguardo={imprimirResguardo}
+        />
       ) : (
         <PorObra piezas={piezasVista} nombreObra={nombreObra} imprimirResguardo={imprimirResguardo} />
       )}
@@ -631,18 +660,27 @@ const ESTADOS = Object.keys(ETIQUETA_ESTADO) as EstadoHerramienta[];
 function Inventario({
   opera,
   piezas,
+  todasLasPiezas,
+  abrirAsignar,
   obras,
   empresa,
   nombreObra,
+  onElegirEmpresa,
   onAviso,
   onError,
   imprimirResguardo,
 }: {
   opera: boolean;
   piezas: Pieza[];
+  /** Todas las piezas que la persona ve (de todas sus empresas): al asignar
+   * no se limita a la empresa elegida arriba. */
+  todasLasPiezas: Pieza[];
+  /** Cambia cada vez que se pulsa "Asignar herramienta a una persona" arriba. */
+  abrirAsignar: number;
   obras: Obra[];
   empresa: string;
   nombreObra: (id: string | null) => string;
+  onElegirEmpresa: (id: string) => void;
   onAviso: (s: string) => void;
   onError: (s: string) => void;
   imprimirResguardo: (lista: Pieza[]) => void;
@@ -652,6 +690,13 @@ function Inventario({
   const [estado, setEstado] = useState<EstadoHerramienta | "" | "activas">("activas");
   const [seleccion, setSeleccion] = useState<string[]>([]);
   const [modo, setModo] = useState<"alta" | "asignar" | "devolver" | null>(null);
+  useEffect(() => {
+    if (abrirAsignar > 0) setModo("asignar");
+  }, [abrirAsignar]);
+  // Empresas que sí tienen piezas, para avisar cuando la elegida no tiene.
+  const conPiezas = Array.from(
+    todasLasPiezas.reduce((m, p) => m.set(p.empresa_id, (m.get(p.empresa_id) ?? 0) + 1), new Map<string, number>()),
+  );
   const [editando, setEditando] = useState<Pieza | null>(null);
   const [historial, setHistorial] = useState<Pieza | null>(null);
   const refrescar = () => qc.invalidateQueries({ queryKey: ["herramientas"] });
@@ -734,6 +779,21 @@ function Inventario({
         )}
       </div>
 
+      {opera && empresa && piezas.length === 0 && conPiezas.length > 0 && (
+        <div className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
+          La empresa elegida arriba no tiene herramienta registrada. La herramienta está en:{" "}
+          {conPiezas.map(([id, n], i) => (
+            <span key={id}>
+              {i > 0 && ", "}
+              <button className="underline" onClick={() => onElegirEmpresa(id)}>
+                {nombreEmpresaPieza(todasLasPiezas.find((p) => p.empresa_id === id))} ({n})
+              </button>
+            </span>
+          ))}
+          . Al asignar a una persona sí salen las piezas de todas tus empresas.
+        </div>
+      )}
+
       {opera && seleccion.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded border border-sky-200 bg-sky-50 p-2 text-sm">
           <span>
@@ -781,7 +841,7 @@ function Inventario({
       )}
       {modo === "asignar" && (
         <AsignarPersona
-          piezas={piezas}
+          piezas={todasLasPiezas}
           preseleccion={seleccion}
           obras={obras}
           onCerrar={() => setModo(null)}
