@@ -5069,3 +5069,51 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   Cambian RH directivo (Fernando, Eréndira, Laura por permiso rh); Raúl solo
   consulta. Probado como Fernando en rollback: pasa los 9 de Jonathan Cáceres a
   Andrés.
+  **Mario como jefe directo (1-dic, Mario: "pon a Mario Contreras en opción
+  de RH para que puedan reportar de manera directa")**: su expediente "Mario
+  Contreras Farfan" (Director General Corporativo) no estaba ligado a su
+  cuenta; por SQL `personal.profile_id` = su cuenta (admin), así sale como
+  jefe elegible en Equipos por supervisor y en Accesos.
+- **Firma con QR (1-dic-2026, Mario: "la firma realízala con un QR para que sea
+  muy fácil; esto también con todos los demás")** (`20261201130000`, aplicada
+  como `firmas_qr`): tabla `firmas_documento` (tipo `resguardo_herramienta` |
+  `responsiva_epp`; referencia, título, `contenido` jsonb con renglones,
+  `contenido_texto` = lo que se firma, para quién —cuenta y/o expediente—,
+  token de 64 hex, vence a 30 días, estado pendiente → firmada | cancelada,
+  método, firma PNG, hash SHA-256, IP y navegador; frontera, espectador,
+  director_general, solo_consulta; ven la persona, quien la generó y quien opera
+  ese tipo —`fn_firma_opera_tipo`: herramienta `auth_opera_herramienta`, EPP
+  `auth_opera_epp`—; se escribe solo por funciones). `fn_firma_crear` (push
+  "Firma de recibido" → `/firmar/<token>` si tiene cuenta), `fn_firma_ver(token)`,
+  y tres maneras de firmar: **`fn_firma_firmar(token)`** (la persona con SU
+  sesión: escaneó el QR o abrió el aviso; nadie firma por otro),
+  **`fn_firma_con_credencial(id, código)`** (quien entrega escanea su credencial
+  QR de Mi perfil, 10 min) y **`fn_firma_con_dibujo(id, png, nombre)`** (con el
+  dedo en el dispositivo de quien entrega; para quien no tiene cuenta);
+  `fn_firma_cancelar`. App: `lib/firmaQr.ts` (con pruebas: contenido del
+  resguardo y de la responsiva, compromisos art. 110 LFT, `bloqueFirmaRecibe`
+  = QR o constancia en la hoja impresa), `components/FirmaQr.tsx`
+  (`PanelFirmaQr`: QR grande que se actualiza solo cada 3 s hasta que firma,
+  pestañas credencial / con el dedo, imprimir con QR o con la firma),
+  `pages/Firmar.tsx` (`/firmar/<token>`: lo que recibe + botón "Firmo de
+  recibido"; `/firmar` = mis firmas) y `components/AvisoFirmasPendientes.tsx`
+  en el Layout (banda ámbar "Tienes por firmar…"; no se agregó al menú Mi día
+  porque ya tiene 7). Al entrar sin sesión, `ProtectedRoute` guarda la ruta y
+  `Login` regresa a ella (el QR abre directo la firma). Conectado en
+  Herramienta (al asignar a una persona se genera la firma y sale el panel;
+  `htmlResguardo` con `firma`) y en EPP (botón "✍️ Firmar con QR" en cada
+  entrega con equipo entregado, "firma pendiente (ver QR)" o "✔ firmada";
+  `htmlResponsivaEpp` con `firma`). **Documento nuevo para firmar de recibido
+  → tipo nuevo en el check de `firmas_documento.tipo` y en
+  `fn_firma_opera_tipo`, y `PanelFirmaQr`.** Probado en rollback: Fernanda
+  genera la de Arturo Pérez y no puede firmar por él; Arturo firma desde su
+  cuenta; doble firma rechazada; Alma firma con dibujo por Jaime (sin cuenta);
+  Raúl no genera de herramienta pero sí de EPP. Pendiente: surtir solicitudes
+  SH- (`SurtirRenglon`) sigue imprimiendo el resguardo sin QR.
+- **Alta de herramienta al asignar (1-dic-2026, Mario: "si no hay herramienta
+  disponible en el inventario permite ingresarlas, ya que hay mucha herramienta
+  que no está en inventario aún")**: en "Asignar herramienta a una persona",
+  "+ ¿No está en el inventario? Darla de alta aquí y asignarla" (nombre,
+  categoría, marca, modelo, serie, piezas ≤ 50, empresa dueña) →
+  `fn_herramienta_alta` (folio HE-, nota "Alta al asignar"); las piezas nuevas
+  quedan marcadas para asignar y al terminar se imprimen sus etiquetas.

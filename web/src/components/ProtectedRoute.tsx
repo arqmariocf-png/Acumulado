@@ -22,7 +22,15 @@ export function ProtectedRoute({
   const { cargando, session, perfil } = useAuth();
 
   if (cargando) return <div className="p-8 text-center text-slate-500">Cargando…</div>;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) {
+    // Al entrar se regresa a donde iba (p. ej. la liga del QR de firma).
+    try {
+      sessionStorage.setItem("acumulado-despues-de-entrar", window.location.pathname + window.location.search);
+    } catch {
+      /* sin almacenamiento */
+    }
+    return <Navigate to="/login" replace />;
+  }
 
   if (perfil?.rol === "pendiente" || !perfil) {
     return (

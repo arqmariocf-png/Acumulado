@@ -5,6 +5,8 @@ import { useAuth } from "../../lib/auth";
 import { abrirParaImprimir, abrirVentanaImpresion } from "../../lib/imprimir";
 import { ETIQUETA_ESTADO_EPP, htmlResponsivaEpp, porDescontar, semaforoVigencia, valorEnPoder, type LineaEpp } from "../../lib/epp";
 import { SolicitudesEppPorAtender } from "./SolicitudesEppPorAtender";
+import { PanelFirmaQr, firmaParaImprimir, type FirmaCreada } from "../../components/FirmaQr";
+import { contenidoResponsivaEpp, type FirmaImpresa, type MetodoFirma } from "../../lib/firmaQr";
 
 // Equipo de protección personal (Mario con Raúl, 5-oct-2026): RH entrega a
 // cada trabajador, con cargo a la obra que elija; lo que no hay en bodega se
@@ -209,23 +211,96 @@ export function EquipoProteccion() {
     onError: (e: Error) => setError(e.message),
   });
 
-  function imprimir(a: Asignacion) {
+  function imprimir(a: Asignacion, firmaPromesa?: Promise<FirmaImpresa | null> | null) {
     const ventana = abrirVentanaImpresion();
     const persona = nombrePersona.get(a.personal_id);
     const obra = obraDe.get(a.proyecto_id);
-    const html = htmlResponsivaEpp({
-      folio: a.folio ?? "",
-      fecha: hoy(),
-      empresa_nombre: obra?.empresas?.nombre ?? "",
-      empresa_codigo: obra?.empresas?.codigo ?? "",
-      obra: obra?.nombre ?? "",
-      trabajador: persona?.nombre ?? "",
-      puesto: persona?.puesto ?? null,
-      entrega_nombre: perfil?.nombre ?? null,
-      lineas: a.epp_asignacion_lineas,
+    // La firma ya hecha (o el QR pendiente) va en la hoja; si no hay, se imprime con línea para firmar.
+    const guardada = firmasPorAsignacion.get(a.id);
+    const promesa: Promise<FirmaImpresa | null> =
+      firmaPromesa ??
+      (guardada
+        ? firmaParaImprimir(
+            { id: guardada.id, token: guardada.token, para_profile_id: guardada.para_profile_id, para_nombre: guardada.para_nombre },
+            { estado: guardada.estado, firmada_en: guardada.firmada_en, firmada_por_nombre: guardada.firmada_por_nombre, metodo: guardada.metodo, vencida: false },
+            guardada.firma_png,
+          )
+        : Promise.resolve(null));
+    void promesa.then((firma) => {
+      const html = htmlResponsivaEpp({
+        folio: a.folio ?? "",
+        fecha: hoy(),
+        empresa_nombre: obra?.empresas?.nombre ?? "",
+        empresa_codigo: obra?.empresas?.codigo ?? "",
+        obra: obra?.nombre ?? "",
+        trabajador: persona?.nombre ?? "",
+        puesto: persona?.puesto ?? null,
+        entrega_nombre: perfil?.nombre ?? null,
+        lineas: a.epp_asignacion_lineas,
+        firma,
+      });
+      if (!abrirParaImprimir(html, ventana)) setError("El navegador bloqueó la ventana. Permite ventanas emergentes e inténtalo de nuevo.");
     });
-    if (!abrirParaImprimir(html, ventana)) setError("El navegador bloqueó la ventana. Permite ventanas emergentes e inténtalo de nuevo.");
   }
+
+  // Firma con QR de la responsiva (1-dic-2026).
+  const { data: firmasEpp = [] } = useQuery({
+    queryKey: ["firmas-epp"],
+    queryFn: async () => {
+      const { data, error: e } = await supabase
+        .from("firmas_documento")
+        .select("id, token, estado, referencia, para_profile_id, para_nombre, firmada_en, firmada_por_nombre, metodo, firma_png, created_at")
+        .eq("tipo", "responsiva_epp")
+        .neq("estado", "cancelada")
+        .order("created_at", { ascending: false });
+      if (e) throw e;
+      return (data ?? []) as {
+        id: string;
+        token: string;
+        estado: "pendiente" | "firmada";
+        referencia: { epp_asignacion?: string };
+        para_profile_id: string | null;
+        para_nombre: string;
+        firmada_en: string | null;
+        firmada_por_nombre: string | null;
+        metodo: MetodoFirma | null;
+        firma_png: string | null;
+      }[];
+    },
+  });
+  const firmasPorAsignacion = new Map<string, (typeof firmasEpp)[number]>();
+  for (const f of firmasEpp) {
+    const id = f.referencia?.epp_asignacion;
+    if (id && !firmasPorAsignacion.has(id)) firmasPorAsignacion.set(id, f);
+  }
+  const [firmando, setFirmando] = useState<{ asignacion: string; firma: FirmaCreada } | null>(null);
+  const pedirFirma = useMutation({
+    mutationFn: async (a: Asignacion) => {
+      const persona = nombrePersona.get(a.personal_id);
+      const obra = obraDe.get(a.proyecto_id);
+      const entregadas = a.epp_asignacion_lineas.filter((l) => l.estado === "entregado");
+      if (!entregadas.length) throw new Error("Marca primero como entregado el equipo que recibe.");
+      const c = contenidoResponsivaEpp(a.folio ?? "", entregadas, persona?.nombre ?? "", obra?.nombre ?? null, perfil?.nombre ?? null);
+      const { data, error: e } = await supabase.rpc("fn_firma_crear", {
+        p_tipo: "responsiva_epp",
+        p_referencia: { epp_asignacion: a.id },
+        p_titulo: c.titulo,
+        p_contenido: c.contenido,
+        p_contenido_texto: c.texto,
+        p_para_profile: null,
+        p_para_personal: a.personal_id,
+        p_para_nombre: persona?.nombre ?? "",
+        p_empresa: a.empresa_id ?? null,
+      });
+      if (e) throw e;
+      return { asignacion: a.id, firma: { ...(data as { id: string; token: string; para_profile_id: string | null }), para_nombre: persona?.nombre ?? "" } };
+    },
+    onSuccess: (r) => {
+      setFirmando(r);
+      qc.invalidateQueries({ queryKey: ["firmas-epp"] });
+    },
+    onError: (e: Error) => setError(e.message),
+  });
 
   const hoyIso = hoy();
   const todas = (asignaciones ?? []).filter((a) => {
@@ -448,10 +523,41 @@ export function EquipoProteccion() {
                   📦 {porComprar ? "Pedir a compras (requisición para Alma)" : "No hay en bodega: pedir todo a compras (requisición para Alma)"}
                 </button>
               )}
+              {(() => {
+                const f = firmasPorAsignacion.get(a.id);
+                if (f?.estado === "firmada")
+                  return <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-800">✔ firmada por {f.firmada_por_nombre}</span>;
+                if (f?.estado === "pendiente")
+                  return (
+                    <button
+                      onClick={() => setFirmando({ asignacion: a.id, firma: { id: f.id, token: f.token, para_profile_id: f.para_profile_id, para_nombre: f.para_nombre } })}
+                      className="rounded border border-amber-300 px-2 py-1 text-xs text-amber-800"
+                    >
+                      ✍️ Firma pendiente (ver QR)
+                    </button>
+                  );
+                return a.epp_asignacion_lineas.some((l) => l.estado === "entregado") ? (
+                  <button onClick={() => pedirFirma.mutate(a)} disabled={pedirFirma.isPending} className="rounded border border-emerald-300 px-2 py-1 text-xs text-emerald-800">
+                    ✍️ Firmar con QR
+                  </button>
+                ) : null;
+              })()}
               <button onClick={() => imprimir(a)} className="rounded border border-slate-300 px-2 py-1 text-xs">
                 Imprimir responsiva
               </button>
             </div>
+            {firmando?.asignacion === a.id && (
+              <div className="my-2">
+                <PanelFirmaQr
+                  firma={firmando.firma}
+                  onCerrar={() => {
+                    setFirmando(null);
+                    qc.invalidateQueries({ queryKey: ["firmas-epp"] });
+                  }}
+                  onImprimir={(f) => imprimir(a, f)}
+                />
+              </div>
+            )}
             <table className="w-full text-sm">
               <tbody>
                 {lineas.map((l) => {

@@ -4,6 +4,7 @@
 // semáforo de devolución, resumen por obra, filtro, resguardo para firma y
 // etiquetas con código de barras. Puro (sin DOM) para probarlo en node.
 
+import { bloqueFirmaRecibe, type FirmaImpresa } from "./firmaQr.ts";
 import { svgCode128 } from "./code128.ts";
 
 export type EstadoHerramienta = "disponible" | "asignada" | "reparacion" | "baja" | "extraviada";
@@ -197,6 +198,8 @@ export interface Resguardo {
   folio_solicitud?: string | null;
   entrega_nombre?: string | null;
   piezas: Pick<Herramienta, "folio" | "nombre" | "marca" | "modelo" | "numero_serie" | "costo" | "condicion" | "devolver_el">[];
+  /** Firma con QR (1-dic-2026): QR para firmar o constancia de la firma. */
+  firma?: FirmaImpresa | null;
 }
 
 /** Resguardo de herramienta para firma de quien la recibe en obra. */
@@ -247,7 +250,7 @@ estado; (3) regresarla al almacén en la fecha indicada o cuando se me solicite;
 robo o daño. En caso de pérdida o daño por mal uso, autorizo que su valor se descuente vía nómina, en los términos
 del artículo 110 de la Ley Federal del Trabajo.</p>
 <div class="firmas">
-  <div>Recibe<br><strong>${esc(doc.responsable)}</strong></div>
+  ${bloqueFirmaRecibe(doc.responsable, doc.firma)}
   <div>Entrega (almacén)<br><strong>${esc(doc.entrega_nombre ?? "")}</strong></div>
 </div>
 </body></html>`;
