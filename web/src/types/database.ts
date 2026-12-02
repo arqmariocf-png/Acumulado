@@ -1016,6 +1016,9 @@ export interface OrdenProduccion {
   dias_planeados: number | null;
   /** fecha_inicio + dias_planeados, calculada en la base. */
   fecha_estimada_embarque: string | null;
+  /** Largos del lote (vigueta): la base calcula cantidad_planeada y metros_lineales. */
+  medidas: { largo_m: number; piezas: number }[];
+  metros_lineales: number | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

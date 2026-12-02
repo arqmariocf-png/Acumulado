@@ -11,6 +11,7 @@ import { CalendarioMaquinas } from "./produccion/CalendarioMaquinas";
 import { RemisionesPlanta } from "./produccion/RemisionesPlanta";
 import { ProyeccionAnualPlanta } from "./produccion/ProyeccionAnualPlanta";
 import { margenSobreVenta, precioParaMargen, precioPromedio } from "../lib/margenPlanta";
+import { filasDesdeMedidas, limpiarMedidas, llevaMedidas, textoMedidas, totalesMedidas, type FilaMedida } from "../lib/medidasLote";
 import type {
   CosteoMensualPlanta,
   CosteoOrdenProduccion,
@@ -1057,6 +1058,43 @@ function useOrdenesProduccion(empresaId: string) {
   });
 }
 
+/** Medidas del lote (vigueta de Balken): largo × piezas. La cantidad planeada
+ * es la suma de piezas (la calcula la base). */
+function CapturaMedidas({ filas, onCambio }: { filas: FilaMedida[]; onCambio: (f: FilaMedida[]) => void }) {
+  const { medidas, error } = limpiarMedidas(filas);
+  const tot = totalesMedidas(medidas);
+  const cambiar = (i: number, campo: keyof FilaMedida, v: string) => onCambio(filas.map((f, j) => (j === i ? { ...f, [campo]: v } : f)));
+  return (
+    <div className="sm:col-span-2 rounded border border-slate-200 bg-slate-50 p-3">
+      <p className="mb-2 text-xs font-medium text-slate-700">Medidas de las viguetas (largo × piezas) *</p>
+      <div className="space-y-2">
+        {filas.map((f, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <input type="number" step="0.01" min="0.01" inputMode="decimal" value={f.largo} onChange={(e) => cambiar(i, "largo", e.target.value)} placeholder="Largo (m) ej. 2.70" className={campoTexto} />
+            <span className="text-slate-400">×</span>
+            <input type="number" step="1" min="1" inputMode="numeric" value={f.piezas} onChange={(e) => cambiar(i, "piezas", e.target.value)} placeholder="Piezas" className={campoTexto} />
+            {filas.length > 1 && (
+              <button type="button" className="text-xs text-red-700 underline" onClick={() => onCambio(filas.filter((_, j) => j !== i))}>
+                quitar
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <button type="button" className="mt-2 text-xs underline" onClick={() => onCambio([...filas, { largo: "", piezas: "" }])}>
+        + otra medida
+      </button>
+      {error ? (
+        <p className="mt-2 text-xs text-red-700">{error}</p>
+      ) : (
+        <p className="mt-2 text-xs text-slate-600">
+          Total: <strong>{tot.piezas.toLocaleString("es-MX")} piezas</strong> · {tot.metros.toLocaleString("es-MX", { maximumFractionDigits: 2 })} m lineales
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
   const { data: ordenes } = useOrdenesProduccion(empresa.id);
   const { data: productos } = useProductos(empresa.id);
@@ -1066,6 +1104,9 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
   const [proyectoId, setProyectoId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [seleccionada, setSeleccionada] = useState<string | null>(null);
+  const [productoId, setProductoId] = useState("");
+  const [filasMedida, setFilasMedida] = useState<FilaMedida[]>([{ largo: "", piezas: "" }]);
+  const conMedidas = llevaMedidas(productos?.find((p) => p.id === productoId));
 
   const crear = useMutation({
     mutationFn: async (payload: Record<string, unknown> & { nuevo_proyecto?: string | null; nuevo_cliente?: string | null }) => {
@@ -1090,6 +1131,8 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ordenes-produccion", empresa.id] });
       setMostrarForm(false);
+      setProductoId("");
+      setFilasMedida([{ largo: "", piezas: "" }]);
     },
     onError: (err) => setError((err as Error).message),
   });
@@ -1098,11 +1141,15 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
     e.preventDefault();
     setError(null);
     const fd = new FormData(e.currentTarget);
+    const { medidas, error: errMedidas } = limpiarMedidas(conMedidas ? filasMedida : []);
+    if (errMedidas) return setError(errMedidas);
+    if (conMedidas && medidas.length === 0) return setError("Escribe al menos una medida (largo y piezas).");
     crear.mutate({
       folio: fd.get("folio"),
       producto_id: fd.get("producto_id"),
       fecha_inicio: fd.get("fecha_inicio"),
-      cantidad_planeada: fd.get("cantidad_planeada"),
+      cantidad_planeada: conMedidas ? totalesMedidas(medidas).piezas : fd.get("cantidad_planeada"),
+      medidas,
       notas: oVacio(fd, "notas"),
       dias_planeados: oVacio(fd, "dias_planeados"),
       proyecto_id: proyectoId || null,
@@ -1132,7 +1179,7 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
             </div>
             <div>
               <label className={etiquetaCampo}>Producto *</label>
-              <select name="producto_id" required className={campoTexto} defaultValue="">
+              <select name="producto_id" required className={campoTexto} value={productoId} onChange={(e) => setProductoId(e.target.value)}>
                 <option value="" disabled>
                   Selecciona…
                 </option>
@@ -1147,10 +1194,14 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
               <label className={etiquetaCampo}>Fecha de inicio *</label>
               <input type="date" name="fecha_inicio" required defaultValue={hoyIso()} className={campoTexto} />
             </div>
-            <div>
-              <label className={etiquetaCampo}>Cantidad planeada *</label>
-              <input type="number" step="0.0001" min="0.0001" name="cantidad_planeada" required className={campoTexto} />
-            </div>
+            {conMedidas ? (
+              <CapturaMedidas filas={filasMedida} onCambio={setFilasMedida} />
+            ) : (
+              <div>
+                <label className={etiquetaCampo}>Cantidad planeada *</label>
+                <input type="number" step="0.0001" min="0.0001" name="cantidad_planeada" required className={campoTexto} />
+              </div>
+            )}
             <div>
               <label className={etiquetaCampo}>Tiempo planeado de entrega (días hábiles)</label>
               <input type="number" step="0.5" min="0.5" name="dias_planeados" className={campoTexto} placeholder="Ej. 5 → fecha estimada de embarque" />
@@ -1211,7 +1262,15 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
             {ordenes?.map((o) => (
               <tr key={o.id} className="border-t border-slate-100">
                 <td className="px-3 py-2 font-medium">{o.folio}</td>
-                <td className="px-3 py-2">{o.productos_produccion?.nombre}</td>
+                <td className="px-3 py-2">
+                  {o.productos_produccion?.nombre}
+                  {(o.medidas?.length ?? 0) > 0 && (
+                    <div className="text-xs text-slate-500">
+                      {textoMedidas(o.medidas)}
+                      {o.metros_lineales ? ` · ${Number(o.metros_lineales).toLocaleString("es-MX")} m lineales` : ""}
+                    </div>
+                  )}
+                </td>
                 <td className="px-3 py-2 text-slate-600">{o.proyectos?.nombre ?? "—"}</td>
                 <td className="px-3 py-2">{o.fecha_inicio}</td>
                 <td className={`px-3 py-2 ${o.fecha_estimada_embarque && o.estado !== "terminada" && o.estado !== "cancelada" && o.fecha_estimada_embarque < hoyIso() ? "text-red-700" : "text-slate-600"}`}>{o.fecha_estimada_embarque ?? "—"}</td>
@@ -1275,6 +1334,9 @@ function OrdenDetalle({ empresa, orden, onClose }: { empresa: Empresa; orden: Or
   const { data: costeo } = useCosteoOrden(orden.id);
   const [error, setError] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
+  const [filasEdicion, setFilasEdicion] = useState<FilaMedida[]>(() => filasDesdeMedidas(orden.medidas));
+  const [productoEdicion, setProductoEdicion] = useState(orden.producto_id);
+  const editaMedidas = llevaMedidas(productosCatalogo?.find((p) => p.id === productoEdicion));
 
   // Solo admin (Mario) edita los datos del lote; la base lo refuerza con
   // un trigger. La planta solo cierra el lote.
@@ -1287,7 +1349,13 @@ function OrdenDetalle({ empresa, orden, onClose }: { empresa: Empresa; orden: Or
           producto_id: fd.get("producto_id"),
           fecha_inicio: fd.get("fecha_inicio"),
           ...(fd.has("fecha_fin") ? { fecha_fin: oVacio(fd, "fecha_fin") } : {}),
-          cantidad_planeada: fd.get("cantidad_planeada"),
+          ...(() => {
+            if (!editaMedidas) return { cantidad_planeada: fd.get("cantidad_planeada"), medidas: [] };
+            const { medidas, error: errMedidas } = limpiarMedidas(filasEdicion);
+            if (errMedidas) throw new Error(errMedidas);
+            if (medidas.length === 0) throw new Error("Escribe al menos una medida (largo y piezas).");
+            return { cantidad_planeada: totalesMedidas(medidas).piezas, medidas };
+          })(),
           dias_planeados: oVacio(fd, "dias_planeados"),
           proyecto_id: oVacio(fd, "proyecto_id"),
           notas: oVacio(fd, "notas"),
@@ -1517,6 +1585,12 @@ function OrdenDetalle({ empresa, orden, onClose }: { empresa: Empresa; orden: Or
             )}
             {orden.proyectos?.nombre && ` · ${orden.proyectos.nombre}`}
           </p>
+          {(orden.medidas?.length ?? 0) > 0 && (
+            <p className="text-sm text-slate-700">
+              Medidas: {textoMedidas(orden.medidas)}
+              {orden.metros_lineales ? ` · ${Number(orden.metros_lineales).toLocaleString("es-MX")} m lineales` : ""}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {esAdmin && cerrada && (
@@ -1556,7 +1630,7 @@ function OrdenDetalle({ empresa, orden, onClose }: { empresa: Empresa; orden: Or
           </div>
           <div>
             <label className={etiquetaCampo}>Producto</label>
-            <select name="producto_id" required defaultValue={orden.producto_id} className={campoTexto}>
+            <select name="producto_id" required value={productoEdicion} onChange={(e) => setProductoEdicion(e.target.value)} className={campoTexto}>
               {productosCatalogo?.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nombre}
@@ -1574,10 +1648,16 @@ function OrdenDetalle({ empresa, orden, onClose }: { empresa: Empresa; orden: Or
               <input type="date" name="fecha_fin" required defaultValue={orden.fecha_fin ?? ""} className={campoTexto} />
             </div>
           )}
-          <div>
-            <label className={etiquetaCampo}>Cantidad planeada</label>
-            <input type="number" step="0.0001" min="0.0001" name="cantidad_planeada" required defaultValue={orden.cantidad_planeada} className={campoTexto} />
-          </div>
+          {editaMedidas ? (
+            <div className="sm:col-span-3">
+              <CapturaMedidas filas={filasEdicion} onCambio={setFilasEdicion} />
+            </div>
+          ) : (
+            <div>
+              <label className={etiquetaCampo}>Cantidad planeada</label>
+              <input type="number" step="0.0001" min="0.0001" name="cantidad_planeada" required defaultValue={orden.cantidad_planeada} className={campoTexto} />
+            </div>
+          )}
           <div>
             <label className={etiquetaCampo}>Tiempo planeado (días hábiles)</label>
             <input type="number" step="0.5" min="0.5" name="dias_planeados" defaultValue={orden.dias_planeados ?? ""} className={campoTexto} />
