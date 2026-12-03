@@ -113,6 +113,28 @@ export function AvanceFinanciero() {
     },
     [qc],
   );
+  // Mover una OC/OS a otra categoría a mano (2-dic-2026): admin, dirección y
+  // empresa, los mismos que capturan el presupuesto.
+  const categoriasManuales = useQuery({
+    queryKey: ["avance-financiero", "categorias-manuales"],
+    enabled: origen != null,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("ordenes_compra").select("id, categoria_obra, categoria_obra_por_nombre").not("categoria_obra", "is", null);
+      if (error) throw error;
+      return Object.fromEntries(((data ?? []) as { id: string; categoria_obra: string; categoria_obra_por_nombre: string | null }[]).map((o) => [o.id, { categoria: o.categoria_obra, por: o.categoria_obra_por_nombre }]));
+    },
+  });
+  const cambiarCategoria = useCallback(
+    async (ordenCompraId: string, categoria: string | null) => {
+      const { error } = await supabase.rpc("fn_gasto_obra_reclasificar", { p_origen: "oc", p_id: ordenCompraId, p_categoria: categoria, p_nota: null });
+      if (error) {
+        window.alert(error.message);
+        return;
+      }
+      await qc.invalidateQueries({ queryKey: ["avance-financiero"] });
+    },
+    [qc],
+  );
   const detalleOrigen = useQuery({
     queryKey: ["avance-financiero", "origen", origen?.filtro.obraId ?? "todas"],
     enabled: origen != null,
@@ -317,6 +339,8 @@ export function AvanceFinanciero() {
           nota="Importes sin IVA. Mismo cruce que la pantalla: OC/OS con el nombre de la obra y de la empresa que la contrata, mano de obra de la API por semana y compras del control de obra sin OC."
           onCerrar={cerrarOrigen}
           onCliente={puedeCliente ? cambiarCliente : undefined}
+          onCategoria={puedeCapturar ? cambiarCategoria : undefined}
+          categoriasManuales={categoriasManuales.data ?? {}}
         />
       )}
     </div>

@@ -710,6 +710,26 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   admin, los que entran a Producción. Probado en rollback como Jaime:
   REM-VBB-000001 con 2 partidas. Ojo: la remisión no descuenta inventario de
   planta (VBB no tiene lotes); la salida de producto terminado sigue aparte.
+- **Folio de lote por empresa y Producción para Laura y Alma (2-dic-2026,
+  Mario: "el folio de Balken resetéalo y que empecemos de ceros"; "activa las
+  órdenes de producción también a Laura y a Alma")** (`20261202120000`,
+  aplicada como `ordenes_produccion_folio_por_empresa`): `ordenes_produccion.
+  folio` era único en toda la base y Clavicón ya tenía 001…004, así que Balken
+  no podía usar 001; ahora es único por `(empresa_id, folio)` y el formulario
+  propone el siguiente de la empresa (`siguienteFolioLote` en
+  `lib/medidasLote.ts`, con prueba; lee "O05" como 005). Laura (dirección) y
+  Alma García (almacén) con permiso por persona 'produccion' (molde de
+  Fernanda, 24-nov): las policies de planta que ya las nombraban incluyen
+  'produccion', no pierden nada. Probado en rollback: Jaime crea VBB 001, Laura
+  y Alma crean lotes de Balken y Alma sigue viendo sus OC.
+  **Con iniciales (mismo día, Mario: "a Balken y Clavicón dales sus folios con
+  sus iniciales")** (`20261202130000`, aplicada como
+  `ordenes_produccion_folio_iniciales`): formato **<CÓDIGO>-001** (VBB-001,
+  MCC-006). `fn_lote_siguiente_folio(empresa)` y trigger
+  `ordenes_produccion_folio_antes`: folio en blanco → el siguiente de la
+  empresa; solo número ("1", "O05") → con el prefijo. Los de Clavicón pasaron a
+  MCC-001…MCC-005 y el primer lote real de Balken (19:35, 3 × 2.50 m) quedó
+  VBB-001. El formulario propone `siguienteFolioLote(folios, codigo)`.
 - **Remisiones de planta para Alma y Laura (20-nov-2026, Mario: "deja a
   Alma y a Laura poder hacer remisiones de todas las empresas también")**
   (`20261120110000`, aplicada como `remisiones_planta_almacen_direccion`):
@@ -2996,6 +3016,33 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   empresa en su alcance) (`20261022110000`). Probado en producción: Laura 67
   obras en 0.65 s y captura; Alma no ve ni captura. Al 22-oct no hay
   presupuestos capturados.
+- **Mover gastos de categoría en el avance financiero (2-dic-2026, Mario:
+  "los gastos sí, directo del sistema, pero con la posibilidad de moverlos
+  manualmente en su clasificación")** (`20261202100000`, aplicada como
+  `avance_financiero_reclasificar`): lo real sigue saliendo solo (OC/OS por
+  nombre de obra, mano de obra de la API, compras del control sin OC);
+  `ordenes_compra.categoria_obra` (+ `_nota/_por/_por_nombre/_en`) y lo mismo en
+  `proyecto_control_compras` = categoría puesta a mano (null = automática por el
+  texto de las partidas); con ella TODA la OC va a esa categoría.
+  `fn_gasto_obra_reclasificar(origen 'oc'|'control', id, categoria|null, nota)`
+  (definer; `auth_opera_presupuesto_obra`: admin, dirección, empresa, en su
+  alcance). `fn_avance_financiero_real` y `_detalle` reescritas por reemplazo
+  para respetarla. En el panel "de dónde sale" la columna Categoría es un
+  selector "Automática (…) / Materiales / …" (violeta = movida a mano, con
+  quién) (`PanelOrigen` props `onCategoria`, `categoriasManuales`). El total no
+  cambia, solo la categoría (probado como Laura en rollback). El presupuesto se
+  sigue capturando en la pestaña "Capturar presupuesto" (al 2-dic nadie lo ha
+  capturado; sin captura toma el de los controles de obra).
+- **Cambiar la empresa de una orden IA (2-dic-2026, Mario por Laura: la
+  IA-OC-0987 quedó en CSC y la obra "Structural Reinforcement in TPB-A60" es de
+  ERG; su OV IA-OV-0197 ya decía Ergodinova)** (`20261202110000`, aplicada como
+  `orden_cambiar_empresa`): `fn_orden_ia_guardar` ya no responde "No se cambia
+  la empresa de una orden": el editor la cambia con las mismas reglas de edición
+  (sin autorizar, sin pagos ni movimientos, quien la capturó o dirección,
+  empresa nueva en su alcance de captura) y, si es inter empresa, corrige la
+  contraparte ligada (la OV pasa a tener de cliente a la empresa nueva; en una
+  OV, la OC ligada pasa a tener de proveedor a la empresa nueva) solo si todavía
+  nombraba a la anterior. La 0987 se pasó a ERG por SQL.
 - **Cuentas por cobrar (23-oct-2026, Laura mandó el diseño "Comercial /
   Cobranza / Cuentas por cobrar" en 5 capturas)**: Comercial › Cobranza ›
   **Cuentas por cobrar** (`/finanzas/cobranza?vista=cartera|cobro|agenda|entre

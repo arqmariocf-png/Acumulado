@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BotonVerOc } from "../pages/requisiciones/VerOrdenCompra";
 import { descargarCsv } from "../lib/descargarArchivo";
+import { CATEGORIAS_OBRA, TITULO_CATEGORIA, type CategoriaObra } from "../lib/avanceFinanciero";
 import { CLIENTE_DE_LA_OBRA, agruparManoObra, csvOrigen, gastoPorCliente, ligasRenglon, opcionesCliente, pendienteDe, resumenOrigen, type LigaOrigen, type RenglonOrigen } from "../lib/origenDato";
 
 // "De dónde sale" (5-nov-2026, Mario: "generar hipervínculos en todos los
@@ -69,6 +70,43 @@ export interface PanelOrigenProps {
   /** Si viene, cada OC/OS trae el selector "cliente del gasto" (BBVA
    * Mantenimiento en oficinas u obras privadas; 5-nov-2026). */
   onCliente?: (ordenCompraId: string, cliente: string | null) => Promise<void> | void;
+  /** Si viene, cada OC/OS trae el selector de categoría para moverla a mano
+   * (2-dic-2026, Mario: "los gastos directo del sistema pero con la
+   * posibilidad de moverlos manualmente en su clasificación"). */
+  onCategoria?: (ordenCompraId: string, categoria: CategoriaObra | null) => Promise<void> | void;
+  /** OC/OS con categoría puesta a mano: id → quién la movió. */
+  categoriasManuales?: Record<string, { categoria: string; por: string | null }>;
+}
+
+/** Categoría de una OC/OS en el avance financiero, con opción de moverla a mano. */
+function SelectorCategoria({ valor, manual, onCambiar }: { valor: string; manual: { categoria: string; por: string | null } | undefined; onCambiar: (c: CategoriaObra | null) => Promise<void> | void }) {
+  const [guardando, setGuardando] = useState(false);
+  return (
+    <span className="inline-flex flex-col">
+      <select
+        value={manual ? manual.categoria : ""}
+        disabled={guardando}
+        title={manual ? `Movida a mano${manual.por ? ` por ${manual.por}` : ""}` : "Clasificación automática por el texto de sus partidas"}
+        onChange={async (e) => {
+          setGuardando(true);
+          try {
+            await onCambiar((e.target.value || null) as CategoriaObra | null);
+          } finally {
+            setGuardando(false);
+          }
+        }}
+        className={`rounded border px-1 py-0.5 text-xs ${manual ? "border-violet-300 bg-violet-50 text-violet-900" : "border-slate-300"}`}
+      >
+        <option value="">Automática ({TITULO_CATEGORIA[valor as CategoriaObra] ?? valor})</option>
+        {CATEGORIAS_OBRA.map((c) => (
+          <option key={c.clave} value={c.clave}>
+            {c.titulo}
+          </option>
+        ))}
+      </select>
+      {manual && <span className="text-[10px] text-violet-700">movida a mano{manual.por ? ` · ${manual.por}` : ""}</span>}
+    </span>
+  );
 }
 
 /** Selector de a quién se le carga el gasto de una OC/OS. */
@@ -237,7 +275,7 @@ export function TablaGastoPorCliente({ renglones, clienteObra }: { renglones: Re
 }
 
 /** Panel con los renglones que forman una cifra del avance financiero. */
-export function PanelOrigen({ titulo, cifra, renglones, cargando, error, ligas = [], nota, onCerrar, onCliente }: PanelOrigenProps) {
+export function PanelOrigen({ titulo, cifra, renglones, cargando, error, ligas = [], nota, onCerrar, onCliente, onCategoria, categoriasManuales = {} }: PanelOrigenProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCerrar();
@@ -341,7 +379,13 @@ export function PanelOrigen({ titulo, cifra, renglones, cargando, error, ligas =
                         </td>
                         <td className="pr-2">{r.proveedor ?? "—"}</td>
                         <td className="pr-2 whitespace-nowrap">{fechaCorta(r.fecha)}</td>
-                        <td className="pr-2">{r.categoria}</td>
+                        <td className="pr-2">
+                          {onCategoria && r.orden_compra_id ? (
+                            <SelectorCategoria valor={r.categoria} manual={categoriasManuales[r.orden_compra_id]} onCambiar={(c) => onCategoria(r.orden_compra_id!, c)} />
+                          ) : (
+                            <span className={r.orden_compra_id && categoriasManuales[r.orden_compra_id] ? "text-violet-800" : ""}>{TITULO_CATEGORIA[r.categoria as CategoriaObra] ?? r.categoria}</span>
+                          )}
+                        </td>
                         <td className="pr-2">{r.estatus ?? "—"}</td>
                         {(onCliente || hayClientes) && (
                           <td className="pr-2">
@@ -368,7 +412,7 @@ export function PanelOrigen({ titulo, cifra, renglones, cargando, error, ligas =
                   </tbody>
                 </table>
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">Una OC con partidas de varias categorías aparece una vez por categoría con la parte que le toca (según el texto de sus partidas). Pagado = la OC completa si ya está pagada aquí o en el backoffice; si no, la proporción pagada.</p>
+              <p className="mt-1 text-[11px] text-slate-500">Una OC con partidas de varias categorías aparece una vez por categoría con la parte que le toca (según el texto de sus partidas); si se mueve a mano, toda la OC pasa a esa categoría. Pagado = la OC completa si ya está pagada aquí o en el backoffice; si no, la proporción pagada.</p>
             </section>
           )}
           {mo.length > 0 && (

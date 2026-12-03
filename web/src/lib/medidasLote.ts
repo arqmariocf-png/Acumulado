@@ -57,3 +57,22 @@ export function filasDesdeMedidas(medidas: MedidaLote[] | null | undefined): Fil
   const filas = (medidas ?? []).map((m) => ({ largo: String(m.largo_m), piezas: String(m.piezas) }));
   return filas.length ? filas : [{ largo: "", piezas: "" }];
 }
+
+/** Siguiente folio de lote de la empresa (2-dic-2026, Mario: "a Balken y
+ * Clavicón dales sus folios con sus iniciales"): <CÓDIGO>-001 (VBB-001,
+ * MCC-006), con el número más alto que ya tenga la empresa + 1. La base hace
+ * lo mismo (fn_lote_siguiente_folio) y pone el prefijo si se captura solo el
+ * número. */
+export function siguienteFolioLote(folios: (string | null | undefined)[], codigo?: string | null): string {
+  let max = 0;
+  let ancho = 3;
+  for (const f of folios) {
+    const m = String(f ?? "").replace(/[oO](?=\d)/g, "0").match(/(\d+)\s*$/);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (n > max) max = n;
+    if (m[1].length > ancho) ancho = m[1].length;
+  }
+  const numero = String(max + 1).padStart(ancho, "0");
+  return codigo ? `${codigo}-${numero}` : numero;
+}
