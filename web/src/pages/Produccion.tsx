@@ -11,7 +11,7 @@ import { CalendarioMaquinas } from "./produccion/CalendarioMaquinas";
 import { RemisionesPlanta } from "./produccion/RemisionesPlanta";
 import { ProyeccionAnualPlanta } from "./produccion/ProyeccionAnualPlanta";
 import { margenSobreVenta, precioParaMargen, precioPromedio } from "../lib/margenPlanta";
-import { filasDesdeMedidas, limpiarMedidas, llevaMedidas, textoMedidas, totalesMedidas, type FilaMedida } from "../lib/medidasLote";
+import { filasDesdeMedidas, limpiarMedidas, llevaMedidas, siguienteFolioLote, textoMedidas, totalesMedidas, type FilaMedida } from "../lib/medidasLote";
 import type {
   CosteoMensualPlanta,
   CosteoOrdenProduccion,
@@ -88,6 +88,7 @@ const TIPO_ETIQUETA: Record<ProductoProduccionTipo, string> = {
 interface Empresa {
   id: string;
   nombre: string;
+  codigo?: string;
 }
 
 type Pestana = "catalogo" | "inventario" | "ordenes" | "costeo" | "despiece" | "calendario" | "cotizador" | "proyeccion";
@@ -135,7 +136,7 @@ function useEmpresaPlanta(codigo: string) {
   return useQuery({
     queryKey: ["empresa-planta", codigo],
     queryFn: async () => {
-      const { data, error } = await supabase.from("empresas").select("id, nombre").eq("codigo", codigo).single();
+      const { data, error } = await supabase.from("empresas").select("id, nombre, codigo").eq("codigo", codigo).single();
       if (error) throw error;
       return data as Empresa;
     },
@@ -1175,7 +1176,8 @@ function PestanaOrdenes({ empresa }: { empresa: Empresa }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className={etiquetaCampo}>Folio *</label>
-              <input name="folio" required className={campoTexto} placeholder="Lote 0142" />
+              <input name="folio" required className={campoTexto} defaultValue={siguienteFolioLote((ordenes ?? []).map((o) => o.folio), empresa.codigo)} key={ordenes?.length ?? 0} />
+              <p className="mt-0.5 text-[11px] text-slate-500">Con las iniciales de la empresa ({empresa.codigo ?? "XXX"}-001); cada planta lleva su propia numeración.</p>
             </div>
             <div>
               <label className={etiquetaCampo}>Producto *</label>

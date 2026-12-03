@@ -29,3 +29,12 @@ test("qué productos llevan medidas", () => {
   assert.equal(llevaMedidas(null), false);
   assert.deepEqual(filasDesdeMedidas([]), [{ largo: "", piezas: "" }]);
 });
+
+test("siguiente folio de lote por empresa", async () => {
+  const { siguienteFolioLote } = await import("./medidasLote.ts");
+  assert.equal(siguienteFolioLote([]), "001");
+  assert.equal(siguienteFolioLote(["001", "002", "004", "O05"]), "006");
+  assert.equal(siguienteFolioLote(["Lote 0142"]), "0143");
+  assert.equal(siguienteFolioLote([], "VBB"), "VBB-001");
+  assert.equal(siguienteFolioLote(["MCC-001", "MCC-005"], "MCC"), "MCC-006");
+});
