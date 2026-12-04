@@ -1596,6 +1596,18 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   rollback: Brenda (supervisora encargada de Olinia) bloqueada con el horario
   cerrado y pasa abierto; Fernanda tiene 17 enviadas de días anteriores y 0
   editables. Las de herramienta (SH-) no llevan horario.
+- **Aviso privado de requisiciones nuevas (4-dic-2026, Mario: "avísame cuando
+  entren requisiciones para irlas revisando en modo oculto")**
+  (`20261204090000`, aplicada como `avisos_privados_requisiciones`): tabla
+  `avisos_privados` (grupo, evento 'requisicion_nueva', profile, activo; solo la
+  lee/escribe el director general; frontera, espectador, solo_consulta) y
+  constraint trigger diferido `requisiciones_aviso_privado` (after insert en
+  `requisiciones`, corre al confirmar, ya con renglones): push por
+  `fn_push_aviso` "Requisición nueva #N · EMP" con quién pidió, obra, número de
+  renglones y los primeros → `/requisiciones?abrir=<id>`; nunca a quien la
+  pidió. Nadie más lo ve ni hay pantalla. Sembrado: el admin de LOMA (Mario).
+  Apagar: `avisos_privados.activo = false`. Probado en rollback (Timoteo en
+  Olinia → 1 aviso solo a Mario; secuencia de folio regresada a 212).
 - **Obras asignadas para roles básicos (5-oct-2026, Mario: "a los
   supervisores muéstrales únicamente sus proyectos asignados")**: operativo,
   administrativo, supervisor y directivo ven en `proyectos` y
