@@ -142,3 +142,11 @@ test("filtrarMovimientosNuevos compara por Abono cuando la fila no trae Cargo", 
   const { nuevos } = filtrarMovimientosNuevos(filas, existentes);
   assert.equal(nuevos.length, 0);
 });
+
+test("filtrarMovimientosNuevos: cada renglón ya guardado tapa a uno solo del archivo (4-dic-2026, dos traspasos de $20,000 el mismo día)", () => {
+  const a = mov({ fechaPago: "2026-11-30", cargoTotal: 20000, referenciaNumero: null });
+  const b = mov({ fechaPago: "2026-11-30", cargoTotal: 20000, referenciaNumero: null });
+  const uno = [{ fechaPago: "2026-11-30", monto: 20000, referenciaNumero: null, esCargo: true }];
+  assert.equal(filtrarMovimientosNuevos([a, b], uno).nuevos.length, 1);
+  assert.equal(filtrarMovimientosNuevos([a, b], [...uno, ...uno]).nuevos.length, 0);
+});

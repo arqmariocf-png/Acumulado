@@ -52,6 +52,11 @@ export interface ResultadoParseoPdf {
    * guarda como un renglón de saldo en cero para que la cuenta quede al día
    * (caso real 9-nov-2026, Delia: Constructora, Banorte 7529, octubre). */
   saldoCierre?: { fecha: string; saldo: number } | null;
+  /** El PDF no trae saldo por renglón y el parser lo calculó (BBVA "Listado
+   * de movimientos", 4-dic-2026): el handler solo mete renglones nuevos si
+   * los que ya estaban cargados cuadran con ese cálculo
+   * (revisarSaldosCalculados). */
+  saldosCalculados?: boolean;
 }
 
 const MESES: Record<string, number> = {

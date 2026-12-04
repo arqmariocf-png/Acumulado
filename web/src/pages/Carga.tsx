@@ -5,6 +5,7 @@ import { errorDeFuncion } from "../lib/funciones";
 import { useAuth, useEmpresaFiltro } from "../lib/auth";
 import { SelectorEmpresa } from "../components/SelectorEmpresa";
 import { sincronizarCatalogoOcOv } from "../lib/sincronizarOcOv";
+import { AltaCuentaBancaria } from "../components/AltaCuentaBancaria";
 
 type Pestana = "estado_cuenta" | "cfdi" | "oc_ov";
 
@@ -19,7 +20,7 @@ function useCuentas(empresaId: string) {
   return useQuery({
     queryKey: ["cuentas", empresaId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("cuentas_bancarias").select("id, banco, ultimos_4").eq("empresa_id", empresaId);
+      const { data, error } = await supabase.from("cuentas_bancarias").select("id, banco, ultimos_4").eq("empresa_id", empresaId).eq("activo", true).order("banco").order("ultimos_4");
       if (error) throw error;
       return data;
     },
@@ -89,6 +90,8 @@ export function Carga() {
   const [resultado, setResultado] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [cuentaId, setCuentaId] = useState("");
+  const daAltaCuentas = !!perfil && ["corporativo", "empresa", "admin"].includes(perfil.rol);
 
   const { data: cuentas } = useCuentas(empresaId);
   const queryClient = useQueryClient();
@@ -113,6 +116,7 @@ export function Carga() {
       // 17-sep-2026: el PDF de BBVA 7382 quedó cargado también en BBVA 9954,
       // y el 25-ago el de BBVA 4239 en BBVA 1226).
       formulario.reset();
+      setCuentaId("");
       if (json.archivoId) {
         // Dispara la clasificación automáticamente tras una ingesta exitosa.
         const { data: sessionData } = await supabase.auth.getSession();
@@ -206,7 +210,7 @@ export function Carga() {
           <input type="hidden" name="empresaId" value={empresaId} />
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">Cuenta bancaria</label>
-            <select name="cuentaId" required className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+            <select name="cuentaId" required value={cuentaId} onChange={(e) => setCuentaId(e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
               <option value="">Selecciona…</option>
               {cuentas?.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -214,10 +218,11 @@ export function Carga() {
                 </option>
               ))}
             </select>
+            {daAltaCuentas && <AltaCuentaBancaria empresaId={empresaId} existentes={cuentas ?? []} onCreada={setCuentaId} />}
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
-              Archivo (CSV o Excel, formato canónico -- o PDF si es un estado de cuenta de BanBajío, BBVA, Banorte o Santander)
+              Archivo (CSV o Excel, formato canónico -- o el PDF del banco; si el formato es nuevo, el archivo queda guardado y se avisa para que el sistema lo aprenda)
             </label>
             <input type="file" name="file" accept=".csv,.xlsx,.xls,.pdf" required className="w-full text-sm" />
           </div>
@@ -292,6 +297,9 @@ export function Carga() {
       {error && (
         <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           ❌ No se pudo cargar el archivo: {error}
+          {pestana === "estado_cuenta" && (
+            <span className="mt-1 block text-xs text-red-800">El archivo quedó guardado y ya se avisó para que el sistema aprenda a leer este formato.</span>
+          )}
         </p>
       )}
 

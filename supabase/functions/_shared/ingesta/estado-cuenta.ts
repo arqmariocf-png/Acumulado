@@ -69,21 +69,28 @@ export function filtrarMovimientosNuevos(filas: FilaEstadoCuentaMapeada[], exist
   const nuevos: FilaEstadoCuentaMapeada[] = [];
   let omitidosPorExistentes = 0;
 
+  // Cada renglón ya guardado empata con UN solo renglón del archivo
+  // (4-dic-2026): dos cargos iguales el mismo día (dos traspasos de $20,000)
+  // con uno solo ya cargado dejan entrar al segundo.
+  const usados = new Set<number>();
   for (const fila of filas) {
     const monto = fila.cargoTotal ?? fila.abonoTotal;
     const esCargo = fila.cargoTotal != null;
-    const yaExiste =
-      monto != null &&
-      existentes.some(
-        (e) =>
-          e.fechaPago === fila.fechaPago &&
-          Math.abs(e.monto - monto) <= TOLERANCIA_CENTAVOS &&
-          e.referenciaNumero === fila.referenciaNumero &&
-          // Cargo solo repite a cargo y abono a abono (existentes sin la marca,
-          // de antes de este cambio, se comparan como siempre).
-          (e.esCargo == null || e.esCargo === esCargo),
-      );
-    if (yaExiste) {
+    const i =
+      monto == null
+        ? -1
+        : existentes.findIndex(
+            (e, k) =>
+              !usados.has(k) &&
+              e.fechaPago === fila.fechaPago &&
+              Math.abs(Number(e.monto) - monto) <= TOLERANCIA_CENTAVOS &&
+              (e.referenciaNumero ?? null) === (fila.referenciaNumero ?? null) &&
+              // Cargo solo repite a cargo y abono a abono (existentes sin la marca,
+              // de antes de este cambio, se comparan como siempre).
+              (e.esCargo == null || e.esCargo === esCargo),
+          );
+    if (i >= 0) {
+      usados.add(i);
       omitidosPorExistentes++;
     } else {
       nuevos.push(fila);
@@ -91,6 +98,46 @@ export function filtrarMovimientosNuevos(filas: FilaEstadoCuentaMapeada[], exist
   }
 
   return { nuevos, omitidosPorExistentes };
+}
+
+/** Para PDFs sin saldo por renglón (saldo calculado hacia atrás desde el
+ * saldo final, BBVA "Listado de movimientos"): el cálculo solo sirve si el
+ * listado trae TODOS los movimientos. Caso real 4-dic-2026: el listado de
+ * BBVA empresas no trae los SPEI ni lo que aún no es contable, así que los
+ * saldos calculados no coinciden con los que ya están cargados. Regla:
+ *   - sin renglones nuevos: no hay nada que meter (null);
+ *   - con nuevos: tiene que haber al menos un renglón ya cargado para
+ *     comparar y TODOS los que ya estaban deben tener el mismo saldo que el
+ *     cálculo; si no, se bloquea con la explicación.
+ * Devuelve el mensaje de error o null. */
+export function revisarSaldosCalculados(
+  filas: FilaEstadoCuentaMapeada[],
+  existentes: (ClaveMovimientoExistente & { saldo: number | null })[],
+  nuevos: number,
+): string | null {
+  if (nuevos === 0) return null;
+  let comparados = 0;
+  let distintos = 0;
+  for (const fila of filas) {
+    const monto = fila.cargoTotal ?? fila.abonoTotal;
+    if (monto == null) continue;
+    const esCargo = fila.cargoTotal != null;
+    const mismos = existentes.filter(
+      (e) => e.fechaPago === fila.fechaPago && Math.abs(Number(e.monto) - monto) <= TOLERANCIA_CENTAVOS && (e.esCargo == null || e.esCargo === esCargo),
+    );
+    if (mismos.length === 0) continue;
+    comparados++;
+    if (!mismos.some((e) => e.saldo != null && Math.abs(Number(e.saldo) - fila.saldo) <= TOLERANCIA_CENTAVOS)) distintos++;
+  }
+  const base =
+    "Este PDF (\"Listado de movimientos\" de BBVA) no trae el saldo de cada movimiento y no incluye los SPEI enviados y recibidos ni los movimientos que el banco todavía no registra como contables";
+  if (comparados === 0) {
+    return `${base}; no hay movimientos ya cargados con qué comprobar el saldo, así que no se insertó nada. Descarga los movimientos de la cuenta en el formato "Detalle de movimientos" (el que se venía subiendo) y súbelo.`;
+  }
+  if (distintos > 0) {
+    return `${base}: ${distintos} de ${comparados} movimientos ya cargados no cuadran con el saldo calculado, señal de que faltan movimientos en el listado. No se insertó nada; descarga los movimientos en el formato "Detalle de movimientos" (el que se venía subiendo) y súbelo.`;
+  }
+  return null;
 }
 
 export type CampoCanonico =

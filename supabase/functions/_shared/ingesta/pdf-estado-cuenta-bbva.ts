@@ -108,6 +108,7 @@ import type { ResultadoParseoPdf } from "./pdf-estado-cuenta.ts";
 import type { FilaEstadoCuentaMapeada } from "./estado-cuenta.ts";
 import type { ReferenciaTipo } from "../motor/types.ts";
 import type { ItemPdfPosicionado } from "./pdf-tipos.ts";
+import { esFormatoListadoBBVA, parsearListadoBBVA } from "./pdf-estado-cuenta-bbva-listado.ts";
 
 const MESES: Record<string, number> = {
   ENE: 1,
@@ -273,6 +274,12 @@ export function extraerNumeroCuentaBBVA(paginas: ItemPdfPosicionado[][]): { nume
 export function parsearPaginasBBVA(paginas: ItemPdfPosicionado[][], cuentaUltimos4?: string): ResultadoParseoPdf {
   if (paginas.length === 0 || paginas.every((p) => p.length === 0)) {
     return { movimientos: [], erroresPorFila: [], errorDocumento: "El PDF no tiene contenido de texto extraíble" };
+  }
+
+  // "Listado de movimientos" (4-dic-2026): trae su propia revisión de cuenta
+  // (CLABE) y de páginas.
+  if (esFormatoListadoBBVA(paginas)) {
+    return parsearListadoBBVA(paginas, cuentaUltimos4);
   }
 
   // Mismo bloqueo que Banorte (ver pdf-estado-cuenta-banorte.ts): si el PDF

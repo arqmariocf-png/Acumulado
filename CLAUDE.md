@@ -490,6 +490,40 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   saldo del banco y lo pagado contra lo que el banco refleja. La fecha del
   estado de cuenta sigue en la hoja de pagos de Laura, en Saldos por empresa y
   en el PDF de saldos (ahí la nota de "sin movimientos" dice "sí está al día").
+  **BBVA "Listado de movimientos", repetidos y formatos nuevos (4-dic-2026,
+  Mario: "nuevos estados de cuenta para Delia… agrega la cuenta de BanBajío
+  Ergodinova terminación 5403; permite a Delia dar de alta cuentas y bancos y
+  subir nuevos formatos de archivos siempre")** (`20261204110000`, aplicada como
+  `cuentas_bancos_formatos_nuevos`; `ingesta-estado-cuenta` **v28**, los 14
+  archivos verificados byte por byte contra lo desplegado): (1) **Repetidos**:
+  el handler leía los movimientos ya cargados de la cuenta sin paginar y
+  PostgREST corta en 1,000; las cuentas que pasaron de 1,000 (BBVA 5859 AEP,
+  Banorte 7022 ERG) ya no detectaban nada y cada carga diaria volvía a meter los
+  días anteriores. Ahora lee solo las fechas del archivo y por páginas, y
+  `filtrarMovimientosNuevos` empata cada renglón guardado con UNO del archivo
+  (dos cargos iguales el mismo día). **Pendiente con Mario**: limpiar los
+  duplicados ya guardados (al 4-dic: ERG 7022 203, AEP 5859 168, CSC 7382 128,
+  AEP 1226 57, otros ~45; muchos ya conciliados: hay que conservar la copia
+  conciliada y revisar ligas de cobros/OC antes de borrar). (2) **Formato nuevo
+  de BBVA** `_shared/ingesta/pdf-estado-cuenta-bbva-listado.ts` (fixtures reales
+  AEP 5859 y CSC 9954): un solo IMPORTE con signo y "MXN", sin saldo por
+  renglón, "Saldo final contable", CLABE como cuenta, "k de N" páginas, del más
+  reciente al más viejo. **No trae los SPEI ni lo que aún no es contable**, así
+  que el saldo calculado hacia atrás no es confiable: `saldosCalculados` +
+  `revisarSaldosCalculados` (en `estado-cuenta.ts`) solo dejan meter renglones
+  nuevos si lo ya cargado cuadra con el cálculo; si no, bloquea diciendo que
+  descargue el "Detalle de movimientos". Sin nada nuevo, la carga sale bien ("ya
+  existían"); la cuenta queda al día hasta su último movimiento, no al nombre
+  del archivo. (3) **Bancos libres**: se quitó la lista cerrada de
+  `cuentas_bancarias.banco` (2-40 caracteres) y no se repite empresa + banco +
+  terminación. Alta en Carga de archivos, pegada al selector de cuenta
+  (`components/AltaCuentaBancaria.tsx`, `lib/cuentasBancarias.ts` con pruebas;
+  corporativo —Delia—, empresa y admin, como ya decía la RLS). Cuenta **BanBajío
+  5403 de ERG** dada de alta. (4) **Formato que no se lee**: el archivo ya
+  quedaba en Storage; trigger `archivos_cargados_aviso_formato` manda push al
+  director general ("Estado de cuenta que no se pudo leer · EMP", quién, archivo
+  y motivo → `/carga`) y la pantalla le dice a Delia que quedó guardado y se
+  avisó. Ese aviso es la señal para agregar el lector (o el banco nuevo).
 - **Backoffice caído 7-oct-2026**: `api_ocs_aut`/`api_ov_aut` responden 500
   con página HTML "Access denied for user 'dxjldwfg_backoffice'" (su Laravel
   no entra a su MySQL). En Acumulado se ve como "invalid input syntax for
