@@ -20,6 +20,8 @@ export interface PedidoComedor {
   piezas: number;
   detalle: string;
   descuento_aplicado_en: string | null;
+  /** Turno del pedido (null = horario normal). Quien dobla turno pide uno por turno. */
+  turno?: string | null;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;

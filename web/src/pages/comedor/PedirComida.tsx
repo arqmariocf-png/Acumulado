@@ -4,6 +4,8 @@ import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
 import { puedePedir, totalSeleccion, type PedidoComedor, type PlatilloMenu } from "../../lib/comedor";
 import { hoyMx, mensajeError, useConfigComedor } from "./comun";
+import { horaLimiteComedor, proximosDias, turnosDeLaPersona } from "../../lib/turnos";
+import { useMiTurno, useTurnos } from "../../components/personaje/MiTurno";
 
 interface FilaMenu {
   platillo_id: string;
@@ -19,6 +21,13 @@ export function PedirComida() {
   const [cantidades, setCantidades] = useState<Record<string, number>>({});
   const [nota, setNota] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
+  // Turnos (4-dic-2026): quien trabaja por turno pide por turno; quien dobla,
+  // una comida por cada turno. Sin turno, como siempre.
+  const { data: turnos = [] } = useTurnos();
+  const { data: miTurno } = useMiTurno();
+  const misTurnos = turnosDeLaPersona(turnos, miTurno?.turno_clave, !!miTurno?.dobla_turno);
+  const [turnoElegido, setTurnoElegido] = useState<string | null>(null);
+  const turnoActivo = misTurnos.find((t) => t.clave === turnoElegido) ?? misTurnos[0] ?? null;
 
   const { data: menu = [] } = useQuery({
     queryKey: ["comedor", "menu", fecha],
@@ -48,8 +57,9 @@ export function PedirComida() {
     () => menu.filter((m) => m.comedor_platillos).map((m) => ({ platillo_id: m.platillo_id, nombre: m.comedor_platillos!.nombre, precio: Number(m.comedor_platillos!.precio) })),
     [menu],
   );
-  const pedidoDelDia = misPedidos.find((p) => p.fecha === fecha && p.estado !== "cancelado");
-  const abierto = !!config && puedePedir(fecha, config.hora_limite.slice(0, 5));
+  const pedidoDelDia = misPedidos.find((p) => p.fecha === fecha && p.estado !== "cancelado" && (p.turno ?? null) === (turnoActivo?.clave ?? null));
+  const limite = config ? horaLimiteComedor(turnoActivo, config.hora_limite) : "";
+  const abierto = !!config && puedePedir(fecha, limite);
   const total = totalSeleccion(platillos, cantidades);
   const porDescontar = misPedidos.filter((p) => p.estado === "entregado" && !p.descuento_aplicado_en).reduce((s, p) => s + Number(p.total), 0);
 
@@ -61,7 +71,7 @@ export function PedirComida() {
         .filter(([, n]) => n > 0)
         .map(([platillo_id, cantidad]) => ({ platillo_id, cantidad }));
       if (lineas.length === 0) throw new Error("Elige al menos un platillo.");
-      const { error } = await supabase.rpc("fn_comedor_pedir", { p_fecha: fecha, p_lineas: lineas, p_nota: nota.trim() || null });
+      const { error } = await supabase.rpc("fn_comedor_pedir", { p_fecha: fecha, p_lineas: lineas, p_nota: nota.trim() || null, p_turno: turnoActivo?.clave ?? null });
       if (error) throw error;
     },
     onSuccess: () => {
@@ -93,25 +103,43 @@ export function PedirComida() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {[
-          { f: hoyMx(), t: "Hoy" },
-          { f: hoyMx(1), t: "Mañana" },
-        ].map((o) => (
+        {proximosDias(7).map((o) => (
           <button
-            key={o.f}
+            key={o.fecha}
             type="button"
             onClick={() => {
-              setFecha(o.f);
+              setFecha(o.fecha);
               setCantidades({});
               setAviso(null);
             }}
-            className={`rounded-full px-3 py-1 text-sm ${fecha === o.f ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700"}`}
+            className={`rounded-full px-3 py-1 text-sm ${fecha === o.fecha ? "bg-slate-900 text-white" : o.finDeSemana ? "border border-amber-400 text-amber-800" : "border border-slate-300 text-slate-700"}`}
           >
-            {o.t} · {o.f}
+            {o.etiqueta}
           </button>
         ))}
-        <span className="text-xs text-slate-500">Se pide hasta las {config.hora_limite.slice(0, 5)} del mismo día.</span>
+        <span className="text-xs text-slate-500">
+          Se pide hasta las {limite} del mismo día{turnoActivo ? ` (turno ${turnoActivo.nombre.toLowerCase()})` : ""}. Sábado y domingo también.
+        </span>
       </div>
+      {misTurnos.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-xs text-slate-600">Doblas turno: pide una comida por cada uno</span>
+          {misTurnos.map((t) => (
+            <button
+              key={t.clave}
+              type="button"
+              onClick={() => {
+                setTurnoElegido(t.clave);
+                setCantidades({});
+                setAviso(null);
+              }}
+              className={`rounded-full px-3 py-1 ${turnoActivo?.clave === t.clave ? "bg-emerald-700 text-white" : "border border-slate-300 text-slate-700"}`}
+            >
+              {t.nombre}
+            </button>
+          ))}
+        </div>
+      )}
 
       {pedidoDelDia && (
         <div className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
@@ -182,7 +210,8 @@ export function PedirComida() {
           {misPedidos.map((p) => (
             <li key={p.id} className="flex flex-wrap justify-between gap-2 px-3 py-1.5">
               <span>
-                {p.fecha} · {p.detalle || "—"}
+                {p.fecha}
+                {p.turno ? ` · ${p.turno}` : ""} · {p.detalle || "—"}
               </span>
               <span className="tabular-nums text-slate-600">
                 {moneda(Number(p.total))} · {p.estado === "cancelado" ? "cancelado" : p.descuento_aplicado_en ? "descontado" : p.estado === "entregado" ? "por descontar" : "por entregar"}
