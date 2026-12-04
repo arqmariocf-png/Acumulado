@@ -7,6 +7,7 @@ import { CrearAvatar } from "../../components/personaje/CrearAvatar";
 import { CredencialQr } from "../../components/personaje/CredencialQr";
 import { DocumentosCredito } from "../../components/personaje/DocumentosCredito";
 import { MiCuentaNomina } from "../../components/personaje/MiCuentaNomina";
+import { MiTurno } from "../../components/personaje/MiTurno";
 import { PersonajeDelDia } from "../../components/personaje/PersonajeDelDia";
 import { useEquipo, useMiAvatar, useMiPersonaje } from "../../components/personaje/datos";
 import { MisDocumentos } from "../MisDocumentos";
@@ -50,6 +51,7 @@ export function Personaje() {
             </button>
           )}
           <PersonajeDelDia />
+          <MiTurno />
           {hoja.data && <HojaCompleta />}
         </>
       )}

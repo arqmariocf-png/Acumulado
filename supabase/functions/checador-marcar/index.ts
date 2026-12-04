@@ -82,7 +82,15 @@ Deno.serve(async (req) => {
     // Cada día (hora de México) empieza de nuevo (19-oct-2026: Laura y 6 más
     // dejaron una entrada sin salida otro día y ya no podían marcar entrada).
     const diaMx = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
-    const ultima = ultimaCruda && diaMx(new Date(ultimaCruda.created_at)) === diaMx(marcadaEn ?? new Date()) ? ultimaCruda : null;
+    // Turno nocturno o doble (4-dic-2026): una jornada abierta hace menos de
+    // 16 h sigue abierta aunque ya sea otro día (entra 22:00, sale 06:00). Misma
+    // regla que estadoChecador (web/src/lib/reporteChecador.ts).
+    const momento = marcadaEn ?? new Date();
+    const abierta =
+      !!ultimaCruda &&
+      (diaMx(new Date(ultimaCruda.created_at)) === diaMx(momento) ||
+        (ultimaCruda.tipo !== "salida" && momento.getTime() - new Date(ultimaCruda.created_at).getTime() < 16 * 3600 * 1000));
+    const ultima = abierta ? ultimaCruda : null;
     // Secuencia: entrada -> (comida_inicio -> comida_fin)* -> salida.
     const permitidos: Record<string, string[]> = {
       ninguna: ["entrada"],

@@ -239,6 +239,7 @@ export function Cocina() {
               <li key={p.id} className={`flex flex-wrap items-center gap-2 px-3 py-2 ${p.estado === "cancelado" ? "text-slate-400 line-through" : ""}`}>
                 <span className="font-medium">{p.trabajador_nombre}</span>
                 <span className="text-xs text-slate-500">{p.empresa_trabajador}</span>
+                {p.turno && <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-800">turno {p.turno}</span>}
                 <span className="text-slate-700">{p.detalle}</span>
                 <span className="ml-auto tabular-nums">{moneda(Number(p.total))}</span>
                 {p.estado === "pedido" && (

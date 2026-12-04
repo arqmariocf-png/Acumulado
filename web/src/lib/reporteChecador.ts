@@ -150,6 +150,10 @@ table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e2e8f0;
  * "Dentro" para siempre y el servidor rechazaba la entrada nueva). Cada día
  * (hora de México) empieza en "fuera"; el turno abierto de un día anterior
  * queda incompleto y RH lo ve en ámbar. */
+/** Horas que una entrada (o comida) sin salida sigue abierta al cambiar de día:
+ * cubre el turno nocturno y el doble (la misma regla tiene checador-marcar). */
+export const HORAS_JORNADA_ABIERTA = 16;
+
 export function estadoChecador(ultima: { tipo: string; created_at: string } | null, ahoraIso: string): {
   estado: "fuera" | "dentro" | "comida";
   abiertoDeOtroDia: string | null;
@@ -157,6 +161,10 @@ export function estadoChecador(ultima: { tipo: string; created_at: string } | nu
   if (!ultima) return { estado: "fuera", abiertoDeOtroDia: null };
   const otroDia = fechaLocal(ultima.created_at) !== fechaLocal(ahoraIso);
   if (ultima.tipo === "salida") return { estado: "fuera", abiertoDeOtroDia: null };
-  if (otroDia) return { estado: "fuera", abiertoDeOtroDia: fechaLocal(ultima.created_at) };
+  // Turno nocturno o doble (4-dic-2026): una jornada abierta hace menos de
+  // HORAS_JORNADA_ABIERTA sigue abierta aunque ya sea otro día (entra a las
+  // 22:00 y sale a las 06:00). Más vieja que eso, el día empieza en "fuera".
+  const horas = (new Date(ahoraIso).getTime() - new Date(ultima.created_at).getTime()) / 3600000;
+  if (otroDia && !(horas >= 0 && horas < HORAS_JORNADA_ABIERTA)) return { estado: "fuera", abiertoDeOtroDia: fechaLocal(ultima.created_at) };
   return { estado: ultima.tipo === "comida_inicio" ? "comida" : "dentro", abiertoDeOtroDia: null };
 }

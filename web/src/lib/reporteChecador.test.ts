@@ -89,7 +89,10 @@ test("estado del checador: cada día empieza fuera aunque haya quedado una entra
   assert.deepEqual(estadoChecador({ tipo: "entrada", created_at: "2026-09-28T16:08:34Z" }, ahora), { estado: "fuera", abiertoDeOtroDia: "2026-09-28" });
   assert.deepEqual(estadoChecador({ tipo: "entrada", created_at: "2026-10-19T14:00:00Z" }, ahora), { estado: "dentro", abiertoDeOtroDia: null });
   assert.deepEqual(estadoChecador({ tipo: "comida_inicio", created_at: "2026-10-19T16:00:00Z" }, ahora), { estado: "comida", abiertoDeOtroDia: null });
-  // Entrada a las 11 p. m. MX del día 18 (05:00 UTC del 19): es de otro día.
-  assert.equal(estadoChecador({ tipo: "entrada", created_at: "2026-10-19T05:00:00Z" }, ahora).estado, "fuera");
+  // Entrada a las 11 p. m. MX del día 18 (05:00 UTC del 19): turno nocturno,
+  // sigue "dentro" el día siguiente mientras no pasen 16 h (4-dic-2026).
+  assert.equal(estadoChecador({ tipo: "entrada", created_at: "2026-10-19T05:00:00Z" }, ahora).estado, "dentro");
+  // Entrada de las 7 a. m. MX del día 18 sin salida: más de 16 h, día nuevo.
+  assert.equal(estadoChecador({ tipo: "entrada", created_at: "2026-10-18T13:00:00Z" }, ahora).estado, "fuera");
   assert.equal(estadoChecador({ tipo: "salida", created_at: "2026-10-19T15:00:00Z" }, ahora).estado, "fuera");
 });

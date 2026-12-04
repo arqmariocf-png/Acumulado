@@ -3701,6 +3701,51 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   años (7 con cuenta); las 2 solicitudes de vacaciones pendientes (Carlos
   Sánchez, Christian) tienen más de un año.
 
+## Turnos y fines de semana (4-dic-2026)
+- Mario: "vamos a abrir fines de semana para que se puedan anotar los
+  trabajadores y vamos a rotar turnos, por lo cual habrá quien doble turnos; es
+  importante dejen seleccionar en su perfil el turno y que permita fines de
+  semana y domingos". Eligió comedor, checador y jornadas; turnos matutino,
+  vespertino y nocturno de 8 h; doblar = dos turnos seguidos.
+  `20261204100000` (aplicada en 4 partes `turnos_fines_de_semana_1_turnos` …
+  `_4_reporte`; validar-sql en verde).
+- Tabla `turnos` por organización (frontera, espectador, director_general,
+  solo_consulta; la lee cualquiera no pendiente, la cambian RH/admin; sin
+  pantalla todavía, se ajusta por SQL). LOMA: matutino 06-14 (comedor hasta
+  11:00), vespertino 14-22 (16:00), nocturno 22-06 (20:00).
+  `fn_turno_duracion(inicio, fin)`.
+- `personal.turno_clave`, `dobla_turno`, `dias_trabajo int[]` (ISO 1-7, sábado y
+  domingo incluidos; null = según su perfil de jornada) y
+  `turno_actualizado_en/_por`. Los cambia `fn_turno_guardar(personal|null,
+  turno, dobla, dias)`: null = el expediente propio; también su jefe directo
+  o RH. Pantalla **Mi perfil → Mi turno** (`components/personaje/MiTurno.tsx`,
+  `useTurnos`, `useMiTurno`; reglas en `lib/turnos.ts` con pruebas).
+- **Comedor**: un pedido por persona, día y **turno** (`comedor_pedidos.turno`,
+  índice único `(profile_id, fecha, coalesce(turno,''))`; se quitó el único
+  por persona y día). `fn_comedor_pedir(fecha, lineas, nota, turno)` usa la
+  hora límite del turno. Pedir comida muestra los próximos 7 días (sábado y
+  domingo en ámbar) y, si dobla, un botón por turno; Cocina marca "turno X".
+  El menú fijo ya se llenaba todos los días.
+- **Checador**: una entrada (o comida) abierta hace menos de 16 h sigue abierta
+  aunque ya sea otro día (`HORAS_JORNADA_ABIERTA` en `lib/reporteChecador.ts`
+  y `checador-marcar` **v6**): el nocturno sale a las 06:00 sin que el sistema
+  le pida "entrada". `fn_checador_cerrar_jornadas`: horas del día = las del
+  turno (×2 si dobla, `fn_personal_horas_turno`) o las de su perfil; un turno
+  que cruza la medianoche ya no se corta a las 23:59: la corrida del día
+  siguiente lo cierra a la hora de su turno si no hubo salida, y la salida real
+  lo anula aunque caiga en otro día (`checador_registros_anula_automatica`).
+- **Tiempos y checador** (`fn_reporte_rh_tiempos`): hora de entrada = la del
+  turno; días hábiles = sus `dias_trabajo` (fines de semana incluidos) o los de
+  su perfil; las marcas de un turno que cruza la medianoche cuentan para el día
+  en que entró; trae `turno`, `dobla_turno`, `dias_trabajo` por persona.
+- Probado en producción en rollback: Jonathan guarda nocturno doble con sáb,
+  dom y lun; el cierre deja salida automática a las 06:00 y la real la anula;
+  dos pedidos el domingo (matutino y nocturno), el mismo turno se reemplaza;
+  el reporte le cuenta 14 días hábiles en 14 días y entrada a las 06:00.
+- **No cambia todavía**: vacaciones (siguen contando lun-sáb del perfil), nómina
+  contra checador (usa el reporte, así que sí toma los días) y el QR de cocina
+  (entrega el primer pedido del día).
+
 ## Cuentas de nómina y financiamiento (18-oct-2026)
 - Mario: "llevaría una cuenta para descontarse vía nómina; por antigüedad y
   por buen comportamiento y pago daremos financiamiento estilo Mercado
