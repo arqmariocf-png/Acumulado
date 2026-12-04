@@ -38,6 +38,7 @@ import {
   construirIndiceCampos,
   encabezadosFaltantes,
   filtrarMovimientosNuevos,
+  revisarSaldosCalculados,
   mapearFilaEstadoCuenta,
   normalizarEncabezadoEstadoCuenta,
   type FilaEstadoCuentaMapeada,
@@ -99,6 +100,7 @@ Deno.serve(async (req) => {
     // Texto del documento del que se lee hasta qué fecha llega (ver
     // corte-estado-cuenta.ts). Vacío en CSV/Excel.
     let textoCorte = "";
+    let saldosCalculados = false;
 
     if (esPdf) {
       const { data: cuentaRow, error: errCuenta } = await dbServicio.from("cuentas_bancarias").select("banco, ultimos_4").eq("id", cuentaId).single();
@@ -167,6 +169,7 @@ Deno.serve(async (req) => {
       }
       erroresPorFila.push(...resultado.erroresPorFila);
       movimientosMapeados.push(...resultado.movimientos);
+      saldosCalculados = resultado.saldosCalculados === true;
       // Estado de cuenta sin movimientos en el periodo (9-nov-2026, Delia:
       // Constructora, Banorte 7529, octubre): se guarda UN renglón de saldo
       // en cero al corte para que fn_saldos_diario_cuenta y Tesorería vean
@@ -225,19 +228,47 @@ Deno.serve(async (req) => {
     // del mes todos los días, y cada archivo repite los movimientos de días
     // anteriores) -- ver filtrarMovimientosNuevos en estado-cuenta.ts para
     // la llave que se usa (Fecha + Monto + Referencia).
-    const { data: existentesDb, error: errExistentes } = await dbServicio
-      .from("movimientos")
-      .select("fecha_pago, cargo_total, abono_total, referencia_numero")
-      .eq("cuenta_id", cuentaId);
-    if (errExistentes) {
-      await marcarArchivoError(dbServicio, archivoId, errExistentes.message);
-      return jsonResponse({ error: errExistentes.message, archivoId }, 500);
+    // Solo las fechas del archivo y por páginas (4-dic-2026): antes se leía
+    // toda la cuenta sin paginar y PostgREST corta en 1,000 renglones; las
+    // cuentas que pasaron de 1,000 (BBVA 5859 de AEP, Banorte 7022 de ERG)
+    // ya no veían lo reciente y cada carga diaria volvía a meter los días
+    // anteriores.
+    const fechasArchivo = movimientosMapeados.map((m) => m.fechaPago).filter(Boolean).sort();
+    const existentesDb: { fecha_pago: string; cargo_total: number | null; abono_total: number | null; referencia_numero: string | null; saldo: number | null }[] = [];
+    if (fechasArchivo.length > 0) {
+      for (let desde = 0; ; desde += 1000) {
+        const { data: pagina, error: errExistentes } = await dbServicio
+          .from("movimientos")
+          .select("fecha_pago, cargo_total, abono_total, referencia_numero, saldo")
+          .eq("cuenta_id", cuentaId)
+          .gte("fecha_pago", fechasArchivo[0])
+          .lte("fecha_pago", fechasArchivo[fechasArchivo.length - 1])
+          .order("id")
+          .range(desde, desde + 999);
+        if (errExistentes) {
+          await marcarArchivoError(dbServicio, archivoId, errExistentes.message);
+          return jsonResponse({ error: errExistentes.message, archivoId }, 500);
+        }
+        existentesDb.push(...(pagina ?? []));
+        if (!pagina || pagina.length < 1000) break;
+      }
     }
     const existentes = (existentesDb ?? [])
       .map((e) => ({ fechaPago: e.fecha_pago as string, monto: (e.cargo_total ?? e.abono_total) as number | null, referenciaNumero: e.referencia_numero as string | null, esCargo: e.cargo_total != null }))
       .filter((e): e is { fechaPago: string; monto: number; referenciaNumero: string | null; esCargo: boolean } => e.monto != null);
 
     const { nuevos, omitidosPorExistentes } = filtrarMovimientosNuevos(movimientosMapeados, existentes);
+    if (saldosCalculados) {
+      const errSaldos = revisarSaldosCalculados(
+        movimientosMapeados,
+        existentesDb.map((e) => ({ fechaPago: e.fecha_pago, monto: Number(e.cargo_total ?? e.abono_total), referenciaNumero: e.referencia_numero, esCargo: e.cargo_total != null, saldo: e.saldo == null ? null : Number(e.saldo) })),
+        nuevos.length,
+      );
+      if (errSaldos) {
+        await marcarArchivoError(dbServicio, archivoId, errSaldos);
+        return jsonResponse({ error: errSaldos, archivoId }, 400);
+      }
+    }
     // Posición de cada movimiento dentro del archivo (orden real de la cadena
     // de saldos del banco): con ella fn_saldos_diario_cuenta sabe cuál es el
     // último saldo del día aunque todos los renglones se inserten en el mismo
@@ -275,7 +306,11 @@ Deno.serve(async (req) => {
     // El nombre del archivo también cuenta ("ESTADO DE CUENTA AL 20 DE
     // NOVIEMBRE.pdf"): los exports diarios de BBVA no declaran corte en el
     // texto (20-nov-2026).
-    const estadoCuentaAl = corteDeArchivo(textoCorte, archivo.name ?? "", ultimoDelArchivo, hoyMexicoIso());
+    // El "Listado de movimientos" de BBVA es lo contable: aunque el nombre o
+    // el periodo digan "al 4", llega hasta su último movimiento.
+    const estadoCuentaAl = saldosCalculados
+      ? ultimoDelArchivo
+      : corteDeArchivo(textoCorte, archivo.name ?? "", ultimoDelArchivo, hoyMexicoIso());
     let avisoEstadoCuentaAl: string | null = null;
     if (estadoCuentaAl) {
       const { error: errAl } = await dbServicio.rpc("fn_cuenta_registrar_estado_cuenta", { p_cuenta_id: cuentaId, p_al: estadoCuentaAl });
