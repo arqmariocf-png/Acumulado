@@ -64,3 +64,17 @@ test("por preparar suma piezas por platillo y omite cancelados", () => {
     ],
   );
 });
+
+test("fuera de horario: no se prepara hasta que la cocina lo autoriza (4-dic-2026)", async () => {
+  const { porAutorizar, textoEstadoPedido, cuentaParaCocina } = await import("./comedor.ts");
+  const base = { fecha: "2026-12-04", profile_id: "a", trabajador_nombre: "Jonathan", empresa_trabajador_id: null, empresa_trabajador: "ERG", total: 90, piezas: 1, detalle: "1 Menú ejecutivo", descuento_aplicado_en: null };
+  const tarde: PedidoComedor = { ...base, id: "1", estado: "por_autorizar", fuera_de_hora: true };
+  const aTiempo: PedidoComedor = { ...base, id: "2", estado: "pedido" };
+  const rechazado: PedidoComedor = { ...base, id: "3", estado: "rechazado", fuera_de_hora: true, rechazo_motivo: "ya no hay" };
+  assert.deepEqual(porPreparar([tarde, aTiempo, rechazado]), [{ platillo: "Menú ejecutivo", piezas: 1 }]);
+  assert.deepEqual(porAutorizar([tarde, aTiempo, rechazado]).map((p) => p.id), ["1"]);
+  assert.equal(cuentaParaCocina(tarde), false);
+  assert.match(textoEstadoPedido(tarde), /esperando autorización/);
+  assert.equal(textoEstadoPedido(rechazado), "no autorizado: ya no hay");
+  assert.match(textoEstadoPedido({ ...tarde, estado: "pedido" }), /autorizado fuera de horario/);
+});

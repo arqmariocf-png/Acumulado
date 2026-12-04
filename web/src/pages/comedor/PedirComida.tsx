@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
-import { puedePedir, totalSeleccion, type PedidoComedor, type PlatilloMenu } from "../../lib/comedor";
+import { puedePedir, textoEstadoPedido, totalSeleccion, type PedidoComedor, type PlatilloMenu } from "../../lib/comedor";
 import { hoyMx, mensajeError, useConfigComedor } from "./comun";
 import { horaLimiteComedor, proximosDias, turnosDeLaPersona } from "../../lib/turnos";
 import { useMiTurno, useTurnos } from "../../components/personaje/MiTurno";
@@ -60,6 +60,10 @@ export function PedirComida() {
   const pedidoDelDia = misPedidos.find((p) => p.fecha === fecha && p.estado !== "cancelado" && (p.turno ?? null) === (turnoActivo?.clave ?? null));
   const limite = config ? horaLimiteComedor(turnoActivo, config.hora_limite) : "";
   const abierto = !!config && puedePedir(fecha, limite);
+  // Después de la hora límite (4-dic-2026, Mario: "permítelos aceptarlos con
+  // autorización de Moni"): solo para hoy, y la cocina lo autoriza.
+  const fueraDeHora = !!config && !abierto && fecha === hoyMx() && !(pedidoDelDia && (pedidoDelDia.estado === "pedido" || pedidoDelDia.estado === "entregado"));
+  const puedeElegir = abierto || fueraDeHora;
   const total = totalSeleccion(platillos, cantidades);
   const porDescontar = misPedidos.filter((p) => p.estado === "entregado" && !p.descuento_aplicado_en).reduce((s, p) => s + Number(p.total), 0);
 
@@ -75,7 +79,11 @@ export function PedirComida() {
       if (error) throw error;
     },
     onSuccess: () => {
-      setAviso("Listo, tu pedido quedó registrado. Se descuenta de tu nómina cuando la cocina lo entregue.");
+      setAviso(
+        fueraDeHora
+          ? "Enviado fuera de horario: la cocina tiene que autorizarlo. Te llega un aviso con la respuesta."
+          : "Listo, tu pedido quedó registrado. Se descuenta de tu nómina cuando la cocina lo entregue.",
+      );
       setCantidades({});
       refrescar();
     },
@@ -145,8 +153,8 @@ export function PedirComida() {
         <div className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           <div className="font-medium">Tu pedido: {pedidoDelDia.detalle}</div>
           <div>
-            {moneda(Number(pedidoDelDia.total))} · {pedidoDelDia.estado === "entregado" ? "entregado" : "por entregar"}
-            {pedidoDelDia.estado === "pedido" && abierto && (
+            {moneda(Number(pedidoDelDia.total))} · {textoEstadoPedido(pedidoDelDia)}
+            {((pedidoDelDia.estado === "pedido" && abierto) || pedidoDelDia.estado === "por_autorizar") && (
               <button type="button" onClick={() => cancelar.mutate(pedidoDelDia.id)} className="ml-3 text-xs text-red-700 underline">
                 Cancelar
               </button>
@@ -174,7 +182,7 @@ export function PedirComida() {
                     </div>
                     <div className="text-sm tabular-nums text-slate-700">{moneda(Number(m.comedor_platillos!.precio))}</div>
                   </div>
-                  {abierto && (
+                  {puedeElegir && (
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => setCantidades({ ...cantidades, [m.platillo_id]: Math.max(0, n - 1) })} className="h-8 w-8 rounded border border-slate-300 text-lg">
                         −
@@ -198,6 +206,16 @@ export function PedirComida() {
             {pedir.isPending ? "Enviando…" : `Pedir · ${moneda(total)}`}
           </button>
         </div>
+      ) : fueraDeHora && platillos.length > 0 ? (
+        <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+          <p className="text-amber-900">Ya pasó la hora límite ({limite}). Puedes pedir fuera de horario: la cocina tiene que autorizarlo y te avisa.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="¿Por qué pides tarde? (opcional)" className="min-w-[14rem] flex-1 rounded border border-slate-300 px-2 py-1.5 text-sm" />
+            <button type="button" onClick={() => pedir.mutate()} disabled={pedir.isPending || total <= 0} className="rounded bg-amber-700 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+              {pedir.isPending ? "Enviando…" : `Pedir fuera de horario · ${moneda(total)}`}
+            </button>
+          </div>
+        </div>
       ) : (
         platillos.length > 0 && <p className="text-sm text-amber-700">Ya pasó la hora límite para pedir de este día.</p>
       )}
@@ -214,7 +232,7 @@ export function PedirComida() {
                 {p.turno ? ` · ${p.turno}` : ""} · {p.detalle || "—"}
               </span>
               <span className="tabular-nums text-slate-600">
-                {moneda(Number(p.total))} · {p.estado === "cancelado" ? "cancelado" : p.descuento_aplicado_en ? "descontado" : p.estado === "entregado" ? "por descontar" : "por entregar"}
+                {moneda(Number(p.total))} · {textoEstadoPedido(p)}
               </span>
             </li>
           ))}

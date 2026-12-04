@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
-import { porPreparar, type PedidoComedor } from "../../lib/comedor";
+import { cuentaParaCocina, porAutorizar, porPreparar, type PedidoComedor } from "../../lib/comedor";
 import { hoyMx, mensajeError, useConfigComedor } from "./comun";
 import { FichaCredencial, LectorCredencial, type PersonaCredencial } from "../../components/LectorCredencial";
 
@@ -30,6 +30,7 @@ export function Cocina() {
   const [nuevo, setNuevo] = useState({ nombre: "", categoria: "", descripcion: "", precio: "" });
   const [buscar, setBuscar] = useState("");
   const [credencial, setCredencial] = useState<PersonaCredencial | null>(null);
+  const [rechazando, setRechazando] = useState<{ id: string; motivo: string } | null>(null);
 
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ["comedor"] });
   const falla = (e: unknown) => setAviso(mensajeError(e));
@@ -57,6 +58,21 @@ export function Cocina() {
       if (error) throw error;
       return (data ?? []) as PedidoComedor[];
     },
+  });
+
+  const autorizar = useMutation({
+    mutationFn: async (v: { id: string; ok: boolean; motivo: string | null }) => {
+      if (!v.ok && !(v.motivo ?? "").trim()) throw new Error("Escribe el motivo del rechazo.");
+      const { error } = await supabase.rpc("fn_comedor_autorizar", { p_pedido: v.id, p_autorizar: v.ok, p_motivo: v.motivo?.trim() || null });
+      if (error) throw error;
+      return v.ok;
+    },
+    onSuccess: (ok) => {
+      setRechazando(null);
+      setAviso(ok ? "Autorizado: ya está en los pedidos del día." : "Rechazado; se le avisó a la persona.");
+      refrescar();
+    },
+    onError: falla,
   });
 
   const agregarPlatillo = useMutation({
@@ -165,7 +181,8 @@ export function Cocina() {
 
   if (!config) return <p className="text-sm text-slate-500">El comedor no está configurado.</p>;
 
-  const activos = pedidos.filter((p) => p.estado !== "cancelado");
+  const activos = pedidos.filter(cuentaParaCocina);
+  const pendientesAutorizar = porAutorizar(pedidos);
   const entregados = activos.filter((p) => p.estado === "entregado");
   const preparar = porPreparar(pedidos);
   const q = buscar.trim().toLowerCase();
@@ -222,6 +239,49 @@ export function Cocina() {
         {aviso && <span className="text-slate-600">{aviso}</span>}
       </div>
 
+      {pendientesAutorizar.length > 0 && (
+        <section className="rounded border border-amber-300 bg-amber-50 p-3">
+          <h3 className="mb-1 text-sm font-semibold text-amber-900">Pidieron después de la hora límite: autoriza o rechaza ({pendientesAutorizar.length})</h3>
+          <ul className="divide-y divide-amber-200 text-sm">
+            {pendientesAutorizar.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="font-medium">{p.trabajador_nombre}</span>
+                {p.turno && <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-800">turno {p.turno}</span>}
+                <span className="text-slate-700">{p.detalle}</span>
+                {p.nota && <span className="text-xs text-slate-500">“{p.nota}”</span>}
+                <span className="ml-auto tabular-nums">{moneda(Number(p.total))}</span>
+                {rechazando?.id === p.id ? (
+                  <>
+                    <input
+                      autoFocus
+                      value={rechazando.motivo}
+                      onChange={(e) => setRechazando({ id: p.id, motivo: e.target.value })}
+                      placeholder="Motivo (lo ve la persona)"
+                      className="w-48 rounded border border-slate-300 px-2 py-1 text-xs"
+                    />
+                    <button type="button" onClick={() => autorizar.mutate({ id: p.id, ok: false, motivo: rechazando.motivo })} className="rounded bg-red-700 px-2.5 py-1 text-xs font-medium text-white">
+                      Rechazar
+                    </button>
+                    <button type="button" onClick={() => setRechazando(null)} className="text-xs text-slate-600 underline">
+                      no
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => autorizar.mutate({ id: p.id, ok: true, motivo: null })} className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white">
+                      Autorizar
+                    </button>
+                    <button type="button" onClick={() => setRechazando({ id: p.id, motivo: "" })} className="rounded border border-red-300 px-2.5 py-1 text-xs text-red-700">
+                      Rechazar
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section>
         <h3 className="mb-1 text-sm font-semibold text-slate-800">
           Pedidos del {fecha}: {activos.length} · entregados {entregados.length} · {moneda(activos.reduce((s, p) => s + Number(p.total), 0))}
@@ -240,6 +300,11 @@ export function Cocina() {
                 <span className="font-medium">{p.trabajador_nombre}</span>
                 <span className="text-xs text-slate-500">{p.empresa_trabajador}</span>
                 {p.turno && <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-800">turno {p.turno}</span>}
+                {p.fuera_de_hora && (
+                  <span className={`rounded px-1.5 text-xs ${p.estado === "rechazado" ? "bg-red-50 text-red-800" : p.estado === "por_autorizar" ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-800"}`}>
+                    {p.estado === "rechazado" ? "fuera de horario · rechazado" : p.estado === "por_autorizar" ? "fuera de horario · por autorizar" : `fuera de horario · autorizó ${p.autorizado_por_nombre ?? "cocina"}`}
+                  </span>
+                )}
                 <span className="text-slate-700">{p.detalle}</span>
                 <span className="ml-auto tabular-nums">{moneda(Number(p.total))}</span>
                 {p.estado === "pedido" && (
