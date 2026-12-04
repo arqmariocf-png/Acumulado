@@ -3745,6 +3745,23 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
 - **No cambia todavía**: vacaciones (siguen contando lun-sáb del perfil), nómina
   contra checador (usa el reporte, así que sí toma los días) y el QR de cocina
   (entrega el primer pedido del día).
+- **Fuera de horario con autorización de Moni (4-dic-2026, Mario: "si hay
+  personas que piden de comer después de hora, permítelos aceptarlos con
+  autorización de Moni")** (`20261204120000`, aplicada como
+  `comedor_fuera_de_hora`): después de la hora límite (la de su turno) se puede
+  pedir **para hoy**: el pedido nace `estado = 'por_autorizar'`
+  (`comedor_pedidos.fuera_de_hora`), le llega push a la cocina (permiso
+  'comedor': Moni) y a `aviso_pedidos_a`, y en Cocina sale arriba "Pidieron
+  después de la hora límite" con **Autorizar** / **Rechazar** (motivo
+  obligatorio) → `fn_comedor_autorizar(pedido, bool, motivo)`
+  (`auth_opera_comedor`; `autorizado_por/_por_nombre/_en`, `rechazo_motivo`;
+  push a la persona). Autorizado pasa a 'pedido'; rechazado queda
+  'rechazado'. Lo por autorizar o rechazado no se prepara (`cuentaParaCocina`,
+  `porAutorizar`, `textoEstadoPedido` en `lib/comedor.ts`, con pruebas), no se
+  entrega (`fn_comedor_entregar` lo rechaza) ni se descuenta; la persona puede
+  cancelarlo. Si ya tenía pedido a tiempo, después de la hora no lo cambia (se
+  lo pide a la cocina). Probado en rollback: Jonathan pide a las 15:30 →
+  por_autorizar; él no se autoriza; no se entrega antes; Moni autoriza.
 
 ## Cuentas de nómina y financiamiento (18-oct-2026)
 - Mario: "llevaría una cuenta para descontarse vía nómina; por antigüedad y
