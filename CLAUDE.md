@@ -524,6 +524,19 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   director general ("Estado de cuenta que no se pudo leer · EMP", quién, archivo
   y motivo → `/carga`) y la pantalla le dice a Delia que quedó guardado y se
   avisó. Ese aviso es la señal para agregar el lector (o el banco nuevo).
+- **Depósito en cajero con el importe en el concepto (7-dic-2026, Mario:
+  "estado de cuenta que no subió el sistema", ERG Banorte 7022 "AL 7 DE
+  DICIEMBRE")**: el "Detalle de Movimientos" traía el renglón 10934 (cód. 0)
+  "Deposito en efectivo en cajero Banorte. Te depositaron $3,090.00 MXN a la
+  tarjeta…" y el lector contaba 3 importes; el renglón se perdía y la carga se
+  bloqueaba (depósitos 240,000.02 contra 243,090.02 declarados; también el
+  "AL 3 DE DICIEMBRE" del 4-dic). Ahora un importe seguido de "MXN" dentro del
+  concepto se aparta (`RE_MONTO_EN_CONCEPTO`) y, si quedan más de 2, se toman
+  los 2 últimos (la cadena de saldos lo confirma). El archivo real lee 42
+  movimientos y cierra en $13,982.44. `ingesta-estado-cuenta` **v29**
+  (cambia solo `pdf-estado-cuenta-banorte.ts`; en lo desplegado el mensaje final
+  "no se encontró la tabla…" dice "en la tabla del PDF", sin efecto). Delia
+  vuelve a subir el PDF; lo ya cargado no se duplica.
 - **Backoffice caído 7-oct-2026**: `api_ocs_aut`/`api_ov_aut` responden 500
   con página HTML "Access denied for user 'dxjldwfg_backoffice'" (su Laravel
   no entra a su MySQL). En Acumulado se ve como "invalid input syntax for

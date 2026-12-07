@@ -153,6 +153,29 @@ test("la fila 'Total:' pegada al final del último renglón (misma línea) tambi
   assert.match(r.movimientos[1].nombreRazonSocial ?? "", /^DEPOSITO SPEI CLIENTE$/);
 });
 
+test("un importe escrito dentro del concepto ('Te depositaron $3,090.00 MXN', depósito en efectivo en cajero, ERG 7-dic-2026) no se cuenta como columna", () => {
+  const texto = [
+    "Saldo Actual: $1,590.00",
+    "Fecha Movimiento Cód. Trans. Concepto Retiros Depósitos Saldos Cheque",
+    "02/Dic./2026 100 511 COMPRA ORDEN DE PAGO SPEI OC 1",
+    "$500.00 $1,000.00",
+    "02/Dic./2026 101 0",
+    "Deposito en efectivo en cajero Banorte. Te depositaron",
+    "$590.00 MXN a la tarjeta **0000 de EMPRESA",
+    "SA DE CV en el cajero de SUC CENTRO a las 18:44 hrs. -",
+    "N61242",
+    "$590.00 $1,590.00",
+    "Total: $500.00 $590.00",
+  ].join("\n");
+  const r = parsearPdfEstadoCuentaBanorte(texto);
+  assert.equal(r.errorDocumento, null);
+  assert.equal(r.erroresPorFila.length, 0);
+  assert.equal(r.movimientos.length, 2);
+  assert.equal(r.movimientos[1].abonoTotal, 590);
+  assert.equal(r.movimientos[1].saldo, 1590);
+  assert.match(r.movimientos[1].nombreRazonSocial ?? "", /Te depositaron \$590\.00 MXN a la tarjeta/);
+});
+
 test("un PDF del formato Detalle sin ningún movimiento avisa que no hay nada que cargar y cuál es el último saldo", () => {
   const texto = ["Saldo Actual: $1,000.00", "Fecha Movimiento Cód. Trans. Concepto Retiros Depósitos Saldos Cheque", "Exportar Imprimir"].join("\n");
   const r = parsearPdfEstadoCuentaBanorte(texto, undefined, { saldo: 1000, fecha: "2026-10-30" });
