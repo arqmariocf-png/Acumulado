@@ -43,3 +43,11 @@ test("dentro de una obra sale su tablero de seguimiento junto a precios unitario
   assert.deepEqual(atajosDeRuta("/proyectos", ""), []);
   assert.deepEqual(atajosDeRuta("/precios", ""), []);
 });
+
+test("una liga con filtro desde otro menú no se queda con la pantalla", () => {
+  const conLiga: SeccionMenu[] = [
+    { clave: "tablero", titulo: "Tablero", proposito: "", entradas: [e("/finanzas/cobranza?vista=cartera", "Cobranza"), e("/dashboard")] },
+    { clave: "cobranza", titulo: "Por cobrar", proposito: "", entradas: [e("/finanzas/cobranza", "Cuentas por cobrar"), e("/finanzas/x")] },
+  ];
+  assert.equal(seccionDeRuta(conLiga, "/finanzas/cobranza")?.seccion.clave, "cobranza");
+});
