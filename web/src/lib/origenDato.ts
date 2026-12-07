@@ -159,7 +159,7 @@ export function ligasGenerales(f: FiltroOrigen, obraNombre: string | null): Liga
     ligas.push({ a: `/finanzas/avance-financiero?vista=capturar&obra=${f.obraId}`, texto: "presupuesto por categoría" });
   } else {
     ligas.push({ a: "/ordenes?tipo=OC&backoffice=1", texto: "todas las órdenes" });
-    ligas.push({ a: "/finanzas/obras", texto: "resumen de todas las obras" });
+    ligas.push({ a: "/finanzas/avance-financiero", texto: "físico-financiero de todas las obras" });
   }
   ligas.push({ a: "/rh/mano-de-obra", texto: "mano de obra (API)" });
   return ligas;

@@ -3097,6 +3097,58 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   empresa en su alcance) (`20261022110000`). Probado en producción: Laura 67
   obras en 0.65 s y captura; Alma no ve ni captura. Al 22-oct no hay
   presupuestos capturados.
+- **Avance físico-financiero, reporte único con contrato y cobro (7-dic-2026,
+  Mario: "una ficha por obra con el contrato… un solo reporte oficial en
+  Finanzas › Presupuestos › Avance físico-financiero; Dirección y Proyectos
+  solo una liga… botón Sin IVA / Con IVA… el IVA real, no un ×1.16")**
+  (`20261207110000`, aplicada como `fisico_financiero_contratos` y
+  `_2_funcion`): (1) **Ficha por obra** `obra_contratos` (pk proyecto_id; tipo
+  **obra / corporativo / venta**; empresa que contrata; cliente externo o
+  `cliente_empresa_id` del grupo; RFC; folio; `monto_original` s/IVA;
+  `iva_tasa` fracción; anticipo % y retención %; fechas), `obra_convenios`
+  (monto s/IVA con su tasa; negativo = reducción) y `obra_facturas` (CFDI
+  **emitido de ingreso** de la empresa que contrata, único por CFDI; tipo
+  estimación/anticipo/factura). Estimaciones sin CFDI: `cxc_documentos.
+  proyecto_id`. Leen y escriben admin/dirección/empresa en su alcance
+  (`auth_opera_presupuesto_obra`); frontera, espectador, director_general,
+  solo_consulta. Sin ficha, el tipo sale de `fn_obra_tipo_sugerido` (Corporativo*
+  y Taller* = corporativo; Retail, Teziutlán, Volteo y proyectos `produccion` =
+  venta) y el monto del costeo del director o del catálogo. (2) **Avance por
+  concepto**: `proyecto_presupuesto_cliente.cantidad_ejecutada` (+ quién y
+  cuándo, trigger); dirección/empresa ya capturan el catálogo (antes solo
+  admin). Físico = Σ min(ejecutado, cantidad) × P.U. / importe del catálogo;
+  sin catálogo, el de siempre (tareas + suministro + PU). Lo usan el reporte,
+  las demás pestañas de Avance financiero y `ResumenObra` (`avanceFisicoDe`
+  acepta `catalogo`). (3) **IVA real**: `cfdi.subtotal` (SubTotal − Descuento),
+  `iva` (Traslado 002 del nodo Impuestos del comprobante), `retenciones`
+  (TotalImpuestosRetenidos + **implocal** TotaldeRetenciones: 5 al millar de
+  gobierno/UAEH); `sat-descarga-masiva` **v5**, todo lo descargado releído
+  (`fn_sat_archivos_por_reprocesar` también toma I/E sin subtotal); emitidos:
+  subtotal + IVA − retenciones = total en todos. Gasto: IVA de cada OC
+  (`v_oc_importes`), mano de obra sin IVA. (4) `fn_fisico_financiero()`
+  (definer, mismo alcance que `fn_avance_financiero`, 0.3 s): ficha, convenios,
+  catálogo, IVA del gasto y documentos de cobro con lo cobrado (PUE = total;
+  PPD = mayor entre complementos del SAT y cobros aquí + depósitos conciliados);
+  `fn_fisico_financiero_facturas(obra, buscar)` = facturas para ligar (primero
+  las del RFC del cliente). (5) Pantalla: `/finanzas/avance-financiero` se llama
+  **Avance físico-financiero**, abre en la pestaña "Físico-financiero"
+  (`pages/finanzas/FisicoFinanciero.tsx`; `lib/fisicoFinanciero.ts` con
+  pruebas): filtro **Tipo** (Obras por omisión, `?tipo=corporativo|venta|todos`,
+  aplica a todas las pestañas), botón Sin IVA / Con IVA, Cobro (contratado,
+  % físico, valor avanzado, estimado, cobrado/por cobrar, por estimar) | Gasto
+  (presupuesto, gastado, pagado/pendiente, % gastado, utilidad esperada) y dos
+  semáforos: **cobro** = % estimado contra % físico (ámbar > 5 puntos atrás,
+  rojo > 15) y **gasto** = el de siempre. Utilidad esperada siempre sin IVA =
+  contratado − (gastado + presupuesto × (1 − físico)); sin presupuesto,
+  gastado ÷ físico (≥ 10 %). Con IVA el presupuesto lleva la proporción de IVA
+  de lo gastado. "Ficha del contrato" (contrato, convenios, facturas y
+  estimaciones —ligar/desligar—, catálogo y avance con pegado desde Excel);
+  `?ficha=<obra>` la abre. "Por obra" se llama ahora "Gasto por obra". Arriba de
+  `/proyectos` ya no está el resumen de todas las obras sino la liga;
+  `/finanzas/obras` (Dirección › Seguimiento de obras) redirige al reporte y
+  `ResumenObrasDirector.tsx` se borró (las notas de abajo que lo mencionan son historia). La
+  pestaña de cada obra sigue con su detalle (y liga con `&tipo=todos`). Al 7-dic
+  ninguna obra tiene ficha: 73 obras, 17 sugeridas como corporativo/venta.
 - **Mover gastos de categoría en el avance financiero (2-dic-2026, Mario:
   "los gastos sí, directo del sistema, pero con la posibilidad de moverlos
   manualmente en su clasificación")** (`20261202100000`, aplicada como

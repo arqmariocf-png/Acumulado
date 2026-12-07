@@ -56,7 +56,7 @@ function useResumenObra(proyectoId: string) {
   return useQuery({
     queryKey: ["resumen-obra", proyectoId],
     queryFn: async () => {
-      const [controles, tableros, pu, req, gasto, ordenes, presupuestoCat] = await Promise.all([
+      const [controles, tableros, pu, req, gasto, ordenes, presupuestoCat, catalogo] = await Promise.all([
         supabase.from("proyecto_controles").select("*").eq("proyecto_id", proyectoId).order("created_at"),
         supabase.from("tableros").select("*").eq("proyecto_id", proyectoId).eq("archivado", false),
         supabase.from("pu_analisis").select("estado, cliente_autorizado_en").eq("proyecto_id", proyectoId),
@@ -64,8 +64,9 @@ function useResumenObra(proyectoId: string) {
         supabase.rpc("fn_obra_gasto", { p_proyecto: proyectoId }),
         supabase.rpc("fn_obra_ordenes", { p_proyecto: proyectoId }),
         supabase.from("obra_presupuesto").select("monto").eq("proyecto_id", proyectoId),
+        supabase.from("proyecto_presupuesto_cliente").select("cantidad, precio_unitario, cantidad_ejecutada").eq("proyecto_id", proyectoId),
       ]);
-      for (const r of [controles, tableros, pu, req, gasto, ordenes, presupuestoCat]) if (r.error) throw r.error;
+      for (const r of [controles, tableros, pu, req, gasto, ordenes, presupuestoCat, catalogo]) if (r.error) throw r.error;
       const ctrl = (controles.data ?? []) as ProyectoControl[];
       const ids = ctrl.map((c) => c.id);
       const [compras, nomina] = ids.length
@@ -93,6 +94,15 @@ function useResumenObra(proyectoId: string) {
         controles: ctrl,
         // Presupuesto capturado por categoría (Finanzas › Avance financiero); manda sobre el de los controles.
         presupuestoCategorias: (presupuestoCat.data ?? []).reduce((s, r) => s + Number((r as { monto: number }).monto), 0),
+        // Catálogo del cliente con lo ejecutado: avance físico ponderado (mismo que Finanzas).
+        catalogo: (catalogo.data ?? []).reduce(
+          (a, c) => {
+            const cant = Number(c.cantidad) || 0;
+            const pu = Number(c.precio_unitario) || 0;
+            return { importe: a.importe + cant * pu, ejecutado: a.ejecutado + Math.min(Number(c.cantidad_ejecutada) || 0, cant) * pu };
+          },
+          { importe: 0, ejecutado: 0 },
+        ),
         compras: (compras.data ?? []) as { control_id: string; importe: number; estatus: "pagado" | "pendiente"; orden_compra_id: string | null }[],
         gasto: ((gasto.data ?? []) as GastoObra[])[0] ?? null,
         ordenes: (ordenes.data ?? []) as OrdenObra[],
@@ -165,14 +175,15 @@ export function ResumenObra({ proyecto }: { proyecto: Proyecto }) {
     hechas,
     requisiciones: d.requisiciones,
     pu: d.pu,
+    catalogo: d.catalogo,
   });
 
   const tonoDesfase = desfase === null ? "" : desfase > 10 ? "text-red-700" : desfase > 0 ? "text-amber-700" : "text-emerald-700";
 
   const base = `/proyectos/${proyecto.id}`;
-  const avanceFin = `/finanzas/avance-financiero?obra=${proyecto.id}&empresa=${proyecto.empresa_id ?? ""}`;
+  const avanceFin = `/finanzas/avance-financiero?obra=${proyecto.id}&empresa=${proyecto.empresa_id ?? ""}&tipo=todos`;
   const barras: { etiqueta: string; valor: number | null; detalle: string; ruta: string; abre: string }[] = [
-    { etiqueta: "Avance físico (promedio)", valor: avanceFisico, detalle: "tareas, suministro y precios unitarios", ruta: `${base}?tab=avance`, abre: "tablero de seguimiento" },
+    { etiqueta: "Avance físico (promedio)", valor: avanceFisico, detalle: d.catalogo.importe > 0 ? "lo ejecutado del catálogo del cliente, ponderado por importe" : "tareas, suministro y precios unitarios", ruta: `${base}?tab=avance`, abre: "tablero de seguimiento" },
     { etiqueta: "Tareas hechas", valor: avanceTareas, detalle: `${hechas} de ${d.tarjetas.length} tarjetas en ${d.tableros.length} tablero(s)`, ruta: `${base}?tab=avance`, abre: "tablero de seguimiento" },
     { etiqueta: "Suministro de requerimientos", valor: avanceSuministro, detalle: `${d.requisiciones.filter((r) => r.estado !== "cancelada").length} requerimiento(s)`, ruta: `/requisiciones?obra=${proyecto.id}`, abre: "requerimientos de la obra" },
     { etiqueta: "Precios unitarios autorizados", valor: avancePu, detalle: `${conteoPu.autorizado} de ${d.pu.length} con el cliente`, ruta: `${base}?tab=precios`, abre: "precios unitarios" },

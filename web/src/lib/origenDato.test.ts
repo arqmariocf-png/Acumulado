@@ -46,7 +46,7 @@ test("cada renglón sabe a dónde lleva", () => {
   assert.equal(ligasRenglon(renglones[4])[0].a, "/proyectos/obra-2?tab=control");
   const g = ligasGenerales({ obraId: "obra-1" }, "Parque Real 63");
   assert.ok(g.some((l) => l.a === "/finanzas/avance-financiero?vista=capturar&obra=obra-1"));
-  assert.ok(ligasGenerales({}, null).some((l) => l.a === "/finanzas/obras"));
+  assert.ok(ligasGenerales({}, null).some((l) => l.a === "/finanzas/avance-financiero"));
 });
 
 test("título y CSV", () => {

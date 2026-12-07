@@ -126,7 +126,7 @@ export const SECCIONES: SeccionMenu[] = [
     proposito: "Cómo va el grupo: reportes para interpretar la información del sistema.",
     entradas: [
       { ruta: "/dashboard", etiqueta: "Resumen del grupo", descripcion: "KPIs, carga por empresa y saldos", uso: "Vista general para dirección; de aquí salen los reportes de Clavicón y saldos.", visible: veFinanzasCompleto , modulo: "conciliacion" },
-      { ruta: "/finanzas/obras", etiqueta: "Seguimiento de obras", descripcion: "avance contra lo ejercido en OC y mano de obra, por obra", uso: "Para ver qué obra va gastando más de lo que avanza: tareas, suministro y precios unitarios contra órdenes de compra, mano de obra semanal y presupuesto.", visible: (p) => p.rol === "direccion" || esAdmin(p), modulo: "proyectos" },
+      { ruta: "/finanzas/obras", etiqueta: "Seguimiento de obras", descripcion: "liga al reporte oficial de avance físico-financiero", uso: "Lleva a Finanzas › Presupuestos › Avance físico-financiero: contrato, avance, estimado y cobrado contra presupuesto, gastado y pagado de cada obra.", visible: (p) => p.rol === "direccion" || esAdmin(p), modulo: "proyectos" },
       { ruta: "/direccion/reportes-areas", etiqueta: "Reportes de las áreas", descripcion: "finanzas, contabilidad, comercial, operación, compras, mantenimiento, producción y legal con semáforos y presentación", uso: "Solo el director general: el mismo molde del reporte de RH para cada área (indicadores con liga a su origen, qué atender, resumen, presentación PDF e histórico). Primera versión, para pulirla área por área.", visible: esAdmin },
     ],
   },
@@ -241,7 +241,7 @@ export const SECCIONES: SeccionMenu[] = [
     titulo: "Presupuestos",
     proposito: "Presupuesto anual, por obra y contra real.",
     entradas: [
-      { ruta: "/finanzas/avance-financiero", etiqueta: "Avance financiero de obras", descripcion: "presupuesto contra real, pagado y pendiente por obra, empresa, periodo y categoría", uso: "Captura el presupuesto de cada obra por categoría; lo real (OC, OS y mano de obra) y lo pagado salen solos. El semáforo avisa qué obra gasta más de lo que avanza o ya rebasó su presupuesto.", visible: (p) => p.rol === "direccion" || p.rol === "empresa" || esAdmin(p), modulo: "proyectos" },
+      { ruta: "/finanzas/avance-financiero", etiqueta: "Avance físico-financiero", descripcion: "el reporte oficial de obras: contrato, avance, estimado y cobrado contra presupuesto, gastado y pagado, sin o con IVA", uso: "Ficha del contrato de cada obra (tipo, cliente, monto, convenios, facturas ligadas y avance por concepto); lo gastado (OC, OS y mano de obra) y lo pagado salen solos. Dos semáforos: cobro (estimado contra físico) y gasto (gastado contra físico).", visible: (p) => p.rol === "direccion" || p.rol === "empresa" || esAdmin(p), modulo: "proyectos" },
     ],
   },
   {

@@ -6,6 +6,8 @@ import { avanceFisicoDe, type DatosResumenObra } from "../../lib/resumenObra";
 import { useAuth } from "../../lib/auth";
 import { CifraOrigen, PanelOrigen, TablaGastoPorCliente } from "../../components/Origen";
 import { BotonVerOc } from "../requisiciones/VerOrdenCompra";
+import { FisicoFinanciero } from "./FisicoFinanciero";
+import { normalizarContrato, TIPOS_CONTRATO, type ContratoObra, type TipoContrato } from "../../lib/fisicoFinanciero";
 import { filtrarOrigen, ligasGenerales, tituloOrigen, type FiltroOrigen, type RenglonOrigen } from "../../lib/origenDato";
 import {
   CATEGORIAS_OBRA,
@@ -34,7 +36,7 @@ import {
 // (fn_avance_financiero_detalle: cada OC/OS, semana de mano de obra y compra
 // del control), el presupuesto lleva a su captura y el físico al tablero.
 
-type Vista = "obra" | "empresa" | "categoria" | "periodo" | "capturar";
+type Vista = "fisico" | "obra" | "empresa" | "categoria" | "periodo" | "capturar";
 
 const tarjeta = "rounded-xl border border-slate-200 bg-white";
 const campo = "w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
@@ -66,7 +68,20 @@ function Barra({ pct, alerta }: { pct: number | null; alerta?: boolean }) {
 export function AvanceFinanciero() {
   const { perfil, soloConsulta } = useAuth();
   const [params, setParams] = useSearchParams();
-  const vista = (["obra", "empresa", "categoria", "periodo", "capturar"].includes(params.get("vista") ?? "") ? params.get("vista") : "obra") as Vista;
+  const vista = (["fisico", "obra", "empresa", "categoria", "periodo", "capturar"].includes(params.get("vista") ?? "") ? params.get("vista") : "fisico") as Vista;
+  // Tipo de obra (7-dic-2026, Mario): los corporativos y la venta (Retail…)
+  // salen del reporte de obras. Por omisión solo obras.
+  const tipo = (["obra", "corporativo", "venta", "todos"].includes(params.get("tipo") ?? "") ? params.get("tipo") : "obra") as TipoContrato | "todos";
+  const cambiarTipo = (t: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (t === "obra") n.delete("tipo");
+        else n.set("tipo", t);
+        return n;
+      },
+      { replace: true },
+    );
   const irA = (v: Vista) =>
     setParams(
       (p) => {
@@ -161,6 +176,14 @@ export function AvanceFinanciero() {
       return { obras, real: (d.real ?? []).map((r) => ({ ...r, real: Number(r.real) || 0, pagado: Number(r.pagado) || 0 })) };
     },
   });
+  const contratos = useQuery({
+    queryKey: ["fisico-financiero"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_fisico_financiero");
+      if (error) throw error;
+      return ((data ?? []) as Record<string, unknown>[]).map(normalizarContrato) as ContratoObra[];
+    },
+  });
   const presupuestos = useQuery({
     queryKey: ["avance-financiero", "presupuestos"],
     queryFn: async () => {
@@ -170,7 +193,18 @@ export function AvanceFinanciero() {
     },
   });
 
-  const obras = useMemo(() => datos.data?.obras ?? [], [datos.data]);
+  const contratoDe = useMemo(() => new Map((contratos.data ?? []).map((c) => [c.id, c])), [contratos.data]);
+  // Con catálogo del cliente, el físico es el ponderado por concepto en todas las pestañas.
+  const obras = useMemo(
+    () =>
+      (datos.data?.obras ?? [])
+        .filter((o) => tipo === "todos" || (contratoDe.get(o.id)?.tipo ?? "obra") === tipo)
+        .map((o) => {
+          const c = contratoDe.get(o.id);
+          return c && c.catalogo_importe > 0 ? { ...o, fisico_pct: Math.min((100 * c.catalogo_ejecutado) / c.catalogo_importe, 100) } : o;
+        }),
+    [datos.data, tipo, contratoDe],
+  );
   const res = useMemo(() => calcularAvance(obras, datos.data?.real ?? [], presupuestos.data ?? [], filtro), [obras, datos.data, presupuestos.data, filtro]);
   const empresas = useMemo(() => {
     const m = new Map<string, string>();
@@ -180,8 +214,8 @@ export function AvanceFinanciero() {
   const obrasFiltro = obras.filter((o) => !filtro.empresaId || o.empresa_id === filtro.empresaId);
   const cambiar = (c: Partial<FiltroAvance>) => setFiltro((f) => ({ ...f, ...c }));
   const hayFiltro = JSON.stringify(filtro) !== JSON.stringify(FILTRO_INICIAL);
-  const cargando = datos.isLoading || presupuestos.isLoading;
-  const error = (datos.error ?? presupuestos.error) as Error | null;
+  const cargando = datos.isLoading || presupuestos.isLoading || contratos.isLoading;
+  const error = (datos.error ?? presupuestos.error ?? contratos.error) as Error | null;
   const sinPresupuesto = res.porObra.filter((o) => o.semaforo === "sin_presupuesto").length;
 
   return (
@@ -189,16 +223,27 @@ export function AvanceFinanciero() {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs text-slate-500">Finanzas / Presupuestos</p>
-          <h1 className="text-2xl font-semibold text-slate-900">Avance financiero de obras</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">Avance físico-financiero</h1>
           <p className="max-w-3xl text-sm text-slate-500">
-            Presupuesto contra real (OC, OS, mano de obra y compras del control de obra sin OC), lo pagado y lo pendiente de pago, por obra, empresa, periodo y categoría. Importes sin IVA; el mismo cálculo que el resumen físico-financiero de cada obra. Sin presupuesto por categoría vale el de los controles de obra. El avance físico es el del resumen de la obra: promedio de tareas hechas, suministro de requerimientos y precios unitarios. Lo real
+            El reporte oficial de las obras: lo que se cobra al cliente (contrato, avance, estimado, cobrado) junto a lo que se gasta (presupuesto, OC, OS, mano de obra, pagado), sin IVA o con el IVA real de cada factura y orden. Las demás pestañas desglosan el gasto: presupuesto contra real (OC, OS, mano de obra y compras del control de obra sin OC), lo pagado y lo pendiente de pago, por obra, empresa, periodo y categoría. Importes sin IVA; el mismo cálculo que el resumen físico-financiero de cada obra. Sin presupuesto por categoría vale el de los controles de obra. El avance físico es el del resumen de la obra: promedio de tareas hechas, suministro de requerimientos y precios unitarios. Lo real
             sale solo de lo que el sistema registra; aquí solo se captura el presupuesto.
           </p>
         </div>
       </div>
 
       <section className={`${tarjeta} mb-4 p-4`}>
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
+          <label className={etiqueta}>
+            Tipo
+            <select className={campo} value={tipo} onChange={(e) => cambiarTipo(e.target.value)}>
+              {TIPOS_CONTRATO.map((t) => (
+                <option key={t.clave} value={t.clave}>
+                  {t.clave === "obra" ? "Obras" : t.titulo}
+                </option>
+              ))}
+              <option value="todos">Todos</option>
+            </select>
+          </label>
           <label className={etiqueta}>
             Empresa
             <select className={campo} value={filtro.empresaId ?? ""} onChange={(e) => cambiar({ empresaId: e.target.value || null, obraId: null })}>
@@ -272,19 +317,20 @@ export function AvanceFinanciero() {
 
       {!cargando && (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {vista !== "fisico" && <div className="mb-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Indicador titulo="Presupuesto" valor={dinero(res.total.presupuesto)} detalle={`${res.porObra.length} obras${sinPresupuesto ? ` · ${sinPresupuesto} sin presupuesto` : ""}`} onVer={() => irA(puedeCapturar ? "capturar" : "obra")} tituloLiga={puedeCapturar ? "Ver y capturar el presupuesto por obra" : "Ver por obra"} />
             <Indicador titulo="Real (ejercido)" valor={dinero(res.total.real)} detalle={res.total.ejercidoPct != null ? `${res.total.ejercidoPct}% del presupuesto` : "sin presupuesto"} onVer={() => verOrigen({ campo: "real" }, res.total.real)} />
             <Indicador titulo="Pagado" valor={dinero(res.total.pagado)} detalle={res.total.real > 0 ? `${Math.round((res.total.pagado / res.total.real) * 100)}% de lo ejercido` : undefined} onVer={() => verOrigen({ campo: "pagado" }, res.total.pagado)} />
             <Indicador titulo="Pendiente de pago" valor={dinero(res.total.pendiente)} detalle="ejercido aún sin pagar" tono={res.total.pendiente > 0 ? "text-amber-700" : undefined} onVer={() => verOrigen({ campo: "pendiente" }, res.total.pendiente)} />
             <Indicador titulo="Disponible" valor={dinero(res.total.disponible)} detalle="presupuesto menos real" tono={res.total.disponible < 0 ? "text-red-700" : undefined} onVer={() => irA("obra")} tituloLiga="Ver por obra" />
             <Indicador titulo="Obras con alerta" valor={String(res.obrasConAlerta)} detalle="desfase o presupuesto rebasado" tono={res.obrasConAlerta ? "text-red-700" : undefined} onVer={() => irA("obra")} tituloLiga="Ver por obra (las de alerta van primero)" />
-          </div>
+          </div>}
 
           <div className="mb-4 flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm">
             {(
               [
-                ["obra", "Por obra"],
+                ["fisico", "Físico-financiero"],
+                ["obra", "Gasto por obra"],
                 ["empresa", "Por empresa"],
                 ["categoria", "Por categoría"],
                 ["periodo", "Por periodo"],
@@ -297,6 +343,19 @@ export function AvanceFinanciero() {
             ))}
           </div>
 
+          {vista === "fisico" && (
+            <FisicoFinanciero
+              obras={obras.filter((o) => (!filtro.empresaId || o.empresa_id === filtro.empresaId) && (!filtro.obraId || o.id === filtro.obraId))}
+              real={datos.data?.real ?? []}
+              presupuestos={presupuestos.data ?? []}
+              contratos={contratos.data ?? []}
+              cargando={cargando}
+              puedeCapturar={puedeCapturar}
+              verGasto={(obraId, c, cifra) => setOrigen({ filtro: { ...FILTRO_INICIAL, obraId, campo: c }, cifra })}
+              irACapturar={irACapturar}
+              fichaInicial={params.get("ficha")}
+            />
+          )}
           {vista === "obra" && (
             <PorObra
               res={res}
