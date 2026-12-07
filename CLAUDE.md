@@ -5043,6 +5043,12 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   Sigue faltando de Mario: llaves de factura.com y CSD cargado allá por
   empresa; complementos de pago todavía no. (7) **Módulo de mano de obra**: ver
   "Listas de raya" abajo.
+- **Tablero de volteo en el menú (7-dic-2026, Mario: "en dónde está el
+  Dashboard del volteo para activarla a Laura")**: existía como pestaña de
+  Logística (`/logistica?tab=tablero`) pero no tenía entrada en el menú; ahora
+  Operación › Logística › **Tablero de volteo** (7 opciones, el máximo). Laura
+  ya tenía acceso (Logística la ve todo rol no pendiente): probado con su
+  cuenta, ve la unidad, 279 viajes, 341 gastos y 102 ingresos del backoffice.
 - **Listas de raya de mano de obra (27-nov-2026, Laura: "dejar de trabajar en
   dos sistemas"; Mario: "RH captura, Laura autoriza", "convivir un tiempo",
   "presupuesto por partida")** (`20261127140000`, aplicada como
