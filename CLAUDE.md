@@ -2951,6 +2951,13 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   los folios sin serie (backoffice, por número) y luego cada serie (IA-, RQ-…)
   por su consecutivo sin importar OC/OS/OV (IA-OC-0003, IA-OS-0004,
   IA-OC-0005…). La pantalla sigue de la más reciente a la más vieja.
+  **Folio de mayor a menor en pantalla (7-dic-2026, Mario: "que los folios de
+  las OC/OS estén ordenados en pantalla de más reciente a más viejo")**: la
+  lista ordenaba por fecha y luego por folio como texto (el mismo día salían
+  todas las IA-OS antes que las IA-OC, y una orden con fecha atrasada se iba
+  abajo). `ordenarFolioReciente` (`lib/ordenesIa.ts`, con prueba): cada serie
+  (IA-, RQ-, backoffice) por su consecutivo de mayor a menor sin importar
+  OC/OS/OV; las series, por la fecha más reciente que traen.
   **Solo salían 300 (10-nov-2026, Mario: "ya no me deja ver todas, solo a
   partir de la 100")**: la lista de `/ordenes` traía las 300 más recientes
   (`.limit(300)`) y ya hay 449 órdenes IA (334 OC + 115 OS; 2,799 con las del
