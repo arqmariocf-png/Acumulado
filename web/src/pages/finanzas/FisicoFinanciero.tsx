@@ -269,10 +269,10 @@ function FilaTabla({ f, empresa, abrirFicha, verGasto, irACapturar }: { f: FilaF
 
 // ---------- Ficha del contrato ----------
 
-type PestanaFicha = "contrato" | "convenios" | "facturas" | "catalogo";
+export type PestanaFicha = "contrato" | "convenios" | "facturas" | "catalogo";
 
-function FichaContrato({ contrato, puedeCapturar, onCerrar }: { contrato: ContratoObra; puedeCapturar: boolean; onCerrar: () => void }) {
-  const [pestana, setPestana] = useState<PestanaFicha>("contrato");
+export function FichaContrato({ contrato, puedeCapturar, onCerrar, inicial = "contrato" }: { contrato: ContratoObra; puedeCapturar: boolean; onCerrar: () => void; inicial?: PestanaFicha }) {
+  const [pestana, setPestana] = useState<PestanaFicha>(inicial);
   const m = montoContratado(contrato);
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-3 sm:p-6" onClick={onCerrar}>
@@ -647,6 +647,7 @@ function Facturas({ contrato, puede }: { contrato: ContratoObra; puede: boolean 
           )}
         </tbody>
       </table>
+      {puede && <EstimacionSinCfdi contrato={contrato} />}
       {puede && (
         <div className="mt-4">
           <div className="mb-2 flex flex-wrap items-end gap-2">
@@ -690,6 +691,78 @@ function Facturas({ contrato, puede }: { contrato: ContratoObra; puede: boolean 
       )}
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
+  );
+}
+
+/** Estimación que todavía no se factura (o se factura fuera del SAT de la
+ * empresa): queda en Cuentas por cobrar ligada a la obra. Importe con IVA. */
+function EstimacionSinCfdi({ contrato }: { contrato: ContratoObra }) {
+  const refrescar = useRefrescar();
+  const [abierto, setAbierto] = useState(false);
+  const [f, setF] = useState({ folio: "", fecha: "", total: "", retenido: "", concepto: "" });
+  const [error, setError] = useState<string | null>(null);
+  const guardar = useMutation({
+    mutationFn: async () => {
+      const total = Number(f.total.replace(/[$,\s]/g, ""));
+      const retenido = f.retenido.trim() ? Number(f.retenido.replace(/[$,\s]/g, "")) : 0;
+      if (!f.folio.trim()) throw new Error("Escribe el folio o número de la estimación.");
+      if (!f.fecha) throw new Error("Elige la fecha de la estimación.");
+      if (!Number.isFinite(total) || total <= 0) throw new Error("El importe con IVA debe ser mayor a cero.");
+      if (!Number.isFinite(retenido) || retenido < 0 || retenido > total) throw new Error("El retenido va de 0 al importe.");
+      const { error: e } = await supabase.from("cxc_documentos").insert({
+        empresa_id: contrato.empresa_id,
+        proyecto_id: contrato.id,
+        obra: contrato.nombre,
+        tipo: "estimacion",
+        folio: f.folio.trim(),
+        fecha: f.fecha,
+        total,
+        retenido,
+        concepto: f.concepto.trim() || null,
+        cliente_nombre: contrato.cliente_nombre || "Cliente de la obra",
+        cliente_rfc: contrato.cliente_rfc,
+        cliente_clave: "",
+      });
+      if (e) throw e;
+    },
+    onSuccess: () => {
+      setF({ folio: "", fecha: "", total: "", retenido: "", concepto: "" });
+      setError(null);
+      setAbierto(false);
+      refrescar();
+    },
+    onError: (e) => setError((e as Error).message),
+  });
+  if (!abierto)
+    return (
+      <button type="button" className="mt-3 text-sm text-sky-700 underline" onClick={() => setAbierto(true)}>
+        + Registrar una estimación sin CFDI
+      </button>
+    );
+  return (
+    <form
+      className="mt-3 grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        guardar.mutate();
+      }}
+    >
+      <p className="text-xs text-slate-500 sm:col-span-6">Queda en Cuentas por cobrar con esta obra. Importe con IVA; el retenido es el fondo de garantía o lo que el cliente retiene.</p>
+      <input className={campo} placeholder="Folio" value={f.folio} onChange={(e) => setF({ ...f, folio: e.target.value })} />
+      <input type="date" className={campo} value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} aria-label="Fecha" />
+      <input className={campo} inputMode="decimal" placeholder="Importe con IVA" value={f.total} onChange={(e) => setF({ ...f, total: e.target.value })} />
+      <input className={campo} inputMode="decimal" placeholder="Retenido" value={f.retenido} onChange={(e) => setF({ ...f, retenido: e.target.value })} />
+      <input className={`${campo} sm:col-span-2`} placeholder="Concepto (estimación 3, periodo…)" value={f.concepto} onChange={(e) => setF({ ...f, concepto: e.target.value })} />
+      <div className="flex gap-2 sm:col-span-6">
+        <button type="submit" className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50" disabled={guardar.isPending}>
+          Guardar estimación
+        </button>
+        <button type="button" className="rounded border border-slate-300 px-3 py-1.5 text-sm" onClick={() => setAbierto(false)}>
+          Cancelar
+        </button>
+      </div>
+      {error && <p className="text-sm text-red-700 sm:col-span-6">{error}</p>}
+    </form>
   );
 }
 

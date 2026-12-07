@@ -5,7 +5,7 @@
 // rol, módulo y permisos (`seccionesPara`) y dice cuál le toca a la ruta
 // actual. Puro, con pruebas.
 
-import type { EntradaMenu, SeccionMenu } from "./menu.ts";
+import { rutasDeEntrada, type EntradaMenu, type SeccionMenu } from "./menu.ts";
 
 export interface SeccionActual {
   seccion: SeccionMenu;
@@ -25,13 +25,23 @@ export function seccionDeRuta(secciones: SeccionMenu[], pathname: string): Secci
   if (RUTAS_SIN_BARRA.has(ruta)) return null;
   let mejor: SeccionActual | null = null;
   let largo = -1;
+  let mejorEsLiga = false;
   for (const seccion of secciones) {
     for (const entrada of seccion.entradas) {
-      const r = base(entrada.ruta);
-      if (RUTAS_SIN_BARRA.has(r)) continue;
-      if ((ruta === r || ruta.startsWith(`${r}/`)) && r.length > largo) {
-        mejor = { seccion, entrada };
-        largo = r.length;
+      // También las pestañas (niveles) de la entrada: una pantalla que solo
+      // vive como pestaña pertenece a la sección de su entrada.
+      for (const r0 of rutasDeEntrada(entrada)) {
+        const r = base(r0);
+        if (RUTAS_SIN_BARRA.has(r)) continue;
+        if (!(ruta === r || ruta.startsWith(`${r}/`))) continue;
+        // A igual largo gana donde la pantalla vive; una entrada con filtro
+        // (?vista=, #ancla) es solo una liga desde otro menú.
+        const liga = /[?#]/.test(entrada.ruta);
+        if (r.length > largo || (r.length === largo && mejorEsLiga && !liga)) {
+          mejor = { seccion, entrada };
+          largo = r.length;
+          mejorEsLiga = liga;
+        }
       }
     }
   }

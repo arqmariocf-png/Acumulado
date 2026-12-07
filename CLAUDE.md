@@ -3149,6 +3149,23 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   `ResumenObrasDirector.tsx` se borró (las notas de abajo que lo mencionan son historia). La
   pestaña de cada obra sigue con su detalle (y liga con `&tipo=todos`). Al 7-dic
   ninguna obra tiene ficha: 73 obras, 17 sugeridas como corporativo/venta.
+- **Acomodo de menús de Laura (7-dic-2026; regla del diagrama: "cada pantalla
+  vive en un solo menú; los demás solo ponen una liga")**: grupos Mi día ·
+  Comercial · Operación · Compras y almacén · Producción y logística (`planta`)
+  · Finanzas · Contabilidad · Dirección · Recursos humanos · Administración.
+  Bandeja de aprobaciones en Mi día; Comercial con Contratos de obra; Operación
+  › Obras con Avance físico y Estimaciones; Por cobrar en Finanzas; Dirección
+  solo ligas. **Una entrada con `?`/`#` es una liga**: `seccionDeRuta`
+  (`lib/menu.ts`, `lib/menuSeccion.ts`) prefiere el menú donde la pantalla vive
+  sin filtro, y las rutas de los niveles (`rutasDeEntrada`) son de la sección de
+  su entrada. `lib/menu.test.ts`: máximo 7 por menú, ninguna pantalla en dos
+  menús. `/obras/contratos`, `/obras/avance`, `/obras/estimaciones` son una sola
+  pantalla (`pages/obras/ObrasContrato.tsx`, prop `modo`) sobre
+  `fn_fisico_financiero` y la `FichaContrato` del reporte (estimación sin CFDI →
+  `cxc_documentos` tipo estimacion con `proyecto_id`). Pendientes de su lista:
+  flujo de efectivo proyectado, reporte sin operaciones entre empresas,
+  presupuesto anual contra real, cierre de mes, historial de cambios de cifras,
+  validar altas (RFC, nombres parecidos) y aviso de cuenta sin estado de cuenta.
 - **Mover gastos de categoría en el avance financiero (2-dic-2026, Mario:
   "los gastos sí, directo del sistema, pero con la posibilidad de moverlos
   manualmente en su clasificación")** (`20261202100000`, aplicada como

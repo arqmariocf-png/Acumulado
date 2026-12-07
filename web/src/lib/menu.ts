@@ -36,7 +36,7 @@ export interface NivelMenu {
   hijos?: NivelMenu[];
 }
 
-export type GrupoMenu = "mi_dia" | "direccion" | "comercial" | "finanzas" | "operacion" | "nomina" | "administracion";
+export type GrupoMenu = "mi_dia" | "direccion" | "comercial" | "operacion" | "compras_almacen" | "planta" | "finanzas" | "contabilidad" | "nomina" | "administracion";
 
 /** Un menú: vive en uno de los 7 grupos de la barra superior. */
 export interface SeccionMenu {
@@ -87,11 +87,17 @@ const veLogistica = (p: Profile) => p.rol !== "pendiente";
  * ser" de Mario: "toda la lógica de ventanas, menús y orden del sistema").
  * Agrupan por proceso, no por departamento; máximo 7 opciones por menú. */
 export const GRUPOS_MENU: { clave: GrupoMenu; titulo: string }[] = [
+  // Acomodo de Laura (7-dic-2026): el flujo de la operación —vender →
+  // ejecutar → comprar → producir y entregar → pagar y cobrar → registrar—
+  // y luego lo que usan todos. Cada pantalla vive en un solo menú.
   { clave: "mi_dia", titulo: "Mi día" },
-  { clave: "direccion", titulo: "Dirección" },
   { clave: "comercial", titulo: "Comercial" },
-  { clave: "finanzas", titulo: "Finanzas" },
   { clave: "operacion", titulo: "Operación" },
+  { clave: "compras_almacen", titulo: "Compras y almacén" },
+  { clave: "planta", titulo: "Producción y logística" },
+  { clave: "finanzas", titulo: "Finanzas" },
+  { clave: "contabilidad", titulo: "Contabilidad" },
+  { clave: "direccion", titulo: "Dirección" },
   { clave: "nomina", titulo: "Recursos humanos" },
   { clave: "administracion", titulo: "Administración" },
 ];
@@ -109,8 +115,8 @@ export const SECCIONES: SeccionMenu[] = [
     entradas: [
       { ruta: "/", etiqueta: "Inicio", descripcion: "mis pendientes y alertas del día según mi puesto", uso: "Lo primero al entrar: lo que te toca hoy y las alertas con liga directa al problema.", visible: (p) => p.rol !== "pendiente", personal: true },
       { ruta: "/tareas", etiqueta: "Mis tareas", descripcion: "una sola lista de actividades, con filtro por área", uso: "Para asignar y dar seguimiento a pendientes por equipo.", visible: (p) => p.rol !== "pendiente" },
+      { ruta: "/finanzas/por-autorizar", etiqueta: "Bandeja de aprobaciones", descripcion: "OC del backoffice, requisiciones y Excel que esperan autorización", uso: "Autoriza o rechaza; al programar el pago también se autoriza. Resumen y lista en la misma pantalla.", visible: (p) => p.rol === "direccion" || esAdmin(p), modulo: "conciliacion" },
       { ruta: "/checador", etiqueta: "Checador", descripcion: "entrada, comida y salida con foto y ubicación", uso: "Cada día al llegar, al salir a comer y al terminar. Funciona sin señal y sincroniza después.", visible: () => true , personal: true },
-      { ruta: "/inventario/conteo", etiqueta: "Conteo de inventario", descripcion: "cuenta y registra los ítems que tienes a la vista; cada uno recibe su etiqueta QR", uso: "El día del conteo: elige la empresa dueña del inventario, captura cada ítem con cantidad, unidad y ubicación, e imprime las etiquetas QR. Queda registrado quién contó qué y cuándo.", visible: (p) => p.rol !== "pendiente", personal: true },
       { ruta: "/comedor", etiqueta: "Comedor", descripcion: "pide tu comida del día; se descuenta de tu nómina", uso: "Antes de la hora límite eliges tus platillos; la cocina entrega y el descuento sale en tu nómina. Cocina, RH y quien lleva la caja ven sus pestañas aquí mismo.", visible: (p) => p.rol !== "pendiente", modulo: "comedor" },
       { ruta: "/vacaciones", etiqueta: "Mis vacaciones", descripcion: "saldo de ley, pedir vacaciones o permiso y ver el estado", uso: "Ve cuántos días te tocan este año, pide tus vacaciones o un permiso y RH lo autoriza; el día anterior te llega el recordatorio.", visible: (p) => p.rol !== "pendiente", modulo: "rh" },
       { ruta: "/personaje", etiqueta: "Mi perfil", descripcion: "personaje, credencial QR, crédito y mis documentos", uso: "Tómate la foto de frente para crear tu personaje; cada tarea terminada y cada día que checas te da experiencia. También ves a tu equipo.", visible: (p) => p.rol !== "pendiente" , personal: true },
@@ -127,6 +133,7 @@ export const SECCIONES: SeccionMenu[] = [
     entradas: [
       { ruta: "/dashboard", etiqueta: "Resumen del grupo", descripcion: "KPIs, carga por empresa y saldos", uso: "Vista general para dirección; de aquí salen los reportes de Clavicón y saldos.", visible: veFinanzasCompleto , modulo: "conciliacion" },
       { ruta: "/finanzas/obras", etiqueta: "Seguimiento de obras", descripcion: "liga al reporte oficial de avance físico-financiero", uso: "Lleva a Finanzas › Presupuestos › Avance físico-financiero: contrato, avance, estimado y cobrado contra presupuesto, gastado y pagado de cada obra.", visible: (p) => p.rol === "direccion" || esAdmin(p), modulo: "proyectos" },
+      { ruta: "/finanzas/cobranza?vista=cartera", etiqueta: "Cobranza", descripcion: "liga a Finanzas › Por cobrar: cartera por antigüedad", uso: "Lleva a la cartera de Finanzas › Por cobrar; la pantalla vive allá.", visible: (p) => p.rol === "direccion" || esAdmin(p), modulo: "conciliacion" },
       { ruta: "/direccion/reportes-areas", etiqueta: "Reportes de las áreas", descripcion: "finanzas, contabilidad, comercial, operación, compras, mantenimiento, producción y legal con semáforos y presentación", uso: "Solo el director general: el mismo molde del reporte de RH para cada área (indicadores con liga a su origen, qué atender, resumen, presentación PDF e histórico). Primera versión, para pulirla área por área.", visible: esAdmin },
     ],
   },
@@ -158,49 +165,49 @@ export const SECCIONES: SeccionMenu[] = [
     titulo: "Ventas",
     proposito: "Cotizar, vender y dar seguimiento a clientes.",
     entradas: [
-      { ruta: "/cotizador", etiqueta: "Cotizaciones", descripcion: "cotizaciones a clientes de cualquier empresa", uso: "Cotiza con los productos de la empresa y los clientes registrados; el margen solo lo ves tú; aceptada, se convierte en orden de venta.", visible: (p) => veOrdenes(p) || p.rol === "produccion" || (p.modulos ?? []).includes("cotizador"), modulo: "inventario" },
       { ruta: "/ventas/crm", etiqueta: "CRM", descripcion: "WhatsApp y redes: contactos, cotización automática y seguimiento", uso: "Pega lo que escribió el cliente; el sistema arma la cotización con los productos de la empresa, la revisas y la mandas por WhatsApp; ganada, se vuelve orden de venta.", visible: (p) => veOrdenes(p) || p.rol === "produccion" || (p.modulos ?? []).includes("cotizador"), modulo: "inventario" },
+      { ruta: "/cotizador", etiqueta: "Cotizaciones", descripcion: "cotizaciones a clientes de cualquier empresa", uso: "Cotiza con los productos de la empresa y los clientes registrados; el margen solo lo ves tú; aceptada, se convierte en orden de venta.", visible: (p) => veOrdenes(p) || p.rol === "produccion" || (p.modulos ?? []).includes("cotizador"), modulo: "inventario" },
+      { ruta: "/obras/contratos", etiqueta: "Contratos de obra", descripcion: "tipo, cliente, monto, IVA, anticipo, retención y convenios de cada obra", uso: "La ficha del contrato de cada obra: de ahí sale lo contratado del avance físico-financiero. Captura el contrato y sus convenios o ampliaciones.", visible: (p) => p.rol === "direccion" || p.rol === "empresa" || esAdmin(p), modulo: "proyectos" },
       { ruta: "/ordenes?tipo=OV", etiqueta: "Órdenes de venta", descripcion: "folio IA-OV: venta a cliente", uso: "Captura cliente y partidas; almacén surte la salida contra la OV.", visible: veOrdenes, modulo: "inventario" },
+      { ruta: "/legal?tab=credito", etiqueta: "Crédito a clientes", descripcion: "línea, días de crédito y contrato por cliente", uso: "Dirección autoriza la línea de crédito del cliente y se genera el contrato de los abogados.", visible: (p) => esAdmin(p) || p.rol === "direccion" || (p.modulos ?? []).includes("legal"), modulo: "legal" },
+      { ruta: "/catalogos/clientes", etiqueta: "Clientes", descripcion: "datos fiscales y de contacto", uso: "Alta y corrección de clientes; salen en el cotizador, las OV, el punto de venta, el CRM y crédito. Si ya se usó, se desactiva en vez de borrarse.", visible: veClientes, modulo: "inventario" },
       { ruta: "/punto-venta", etiqueta: "Punto de venta (mostrador)", descripcion: "mostrador de ferretería: cobra con código de barras, caja y despacho", uso: "Escanea los productos, cobra (efectivo, tarjeta, transferencia o crédito), imprime el ticket y despacha al escanear el ticket.", visible: (p) => esAdmin(p) || p.rol === "almacen" || p.rol === "corporativo" || (p.modulos ?? []).includes("punto_venta"), modulo: "punto_venta" },
     ],
   },
   {
     clave: "cobranza",
-    grupo: "comercial",
+    grupo: "finanzas",
     area: "finanzas",
-    titulo: "Cobranza",
-    proposito: "Lo que nos deben los clientes y su crédito.",
+    titulo: "Por cobrar",
+    proposito: "Cartera de clientes y cuadre entre empresas.",
     entradas: [
       { ruta: "/finanzas/cobranza", etiqueta: "Cuentas por cobrar", descripcion: "cartera por antigüedad, cobros, agenda de cobranza y cuadre entre empresas", uso: "Facturas PPD del SAT y estimaciones con su retenido; registra el depósito y se aplica a lo más vencido; gestiones con promesa de pago.", visible: (p) => esFinanzas(p) || p.rol === "empresa", modulo: "conciliacion" },
-      { ruta: "/legal?tab=credito", etiqueta: "Crédito a clientes", descripcion: "línea, días de crédito y contrato por cliente", uso: "Dirección autoriza la línea de crédito del cliente y se genera el contrato de los abogados.", visible: (p) => esAdmin(p) || p.rol === "direccion" || (p.modulos ?? []).includes("legal"), modulo: "legal" },
     ],
   },
   {
     clave: "compras",
-    grupo: "comercial",
+    grupo: "compras_almacen",
     area: "compras",
     titulo: "Compras",
-    proposito: "Requisiciones y órdenes de compra y servicio.",
+    proposito: "Órdenes de compra y servicio, proveedores y su avance.",
     entradas: [
-      { ruta: "/requisiciones", etiqueta: "Requisiciones", descripcion: "solicitudes de material por obra", uso: "El responsable pide; compras resuelve renglón por renglón.", visible: (p) => veOperacion(p) || modulo("requisiciones")(p) || modulo("proyectos")(p) || conPermiso("requisiciones")(p) || conPermiso("proyectos")(p) },
       { ruta: "/ordenes", etiqueta: "Órdenes de compra y servicio", descripcion: "una sola lista y un solo consecutivo", uso: "Material (OC) y servicios o subcontratos (OS) juntos, con filtro por tipo y un solo Excel; dirección las autoriza y se programa el pago. La OS no entra a inventario.", visible: veOrdenes, modulo: "inventario" },
+      { ruta: "/compras/catalogo", etiqueta: "Proveedores y costos", descripcion: "alta, precios de lista e histórico de costos", uso: "Da de alta proveedores y lo que te venden con su precio s/IVA; ve cuánto les has pagado por cada cosa y compara precios entre proveedores.", visible: veOrdenes, modulo: "inventario" },
+      { ruta: "/inventario/match", etiqueta: "Match con OC/OV", descripcion: "avance de recepción y embarque por orden y partida", uso: "Qué falta por recibir o embarcar de cada orden; lo que el proveedor aún debe.", visible: veInventario , modulo: "inventario" },
     ],
   },
   {
     clave: "almacen",
-    grupo: "comercial",
+    grupo: "compras_almacen",
     area: "almacen",
     titulo: "Almacén",
     proposito: "Recibir, entregar, existencias y herramienta.",
     entradas: [
       { ruta: "/inventario/por-recibir", etiqueta: "Por recibir", descripcion: "OC ya pagadas que faltan de confirmar, en bodega u obra", uso: "Tesorería pagó; almacén u obra confirma qué llegó y cuánto, partida por partida.", visible: veInventario, modulo: "inventario" },
       { ruta: "/inventario", etiqueta: "Entradas y salidas", descripcion: "entradas y salidas contra las partidas de la OC/OV", uso: "Al recibir material: elige la OC, marca las partidas que llegaron y guarda; sale el comprobante con QR.", visible: veInventario , modulo: "inventario" },
-      { ruta: "/inventario/remisiones", etiqueta: "Remisiones", descripcion: "entregas de almacén con QR", uso: "Consultar, reimprimir y confirmar entregas escaneando el QR.", visible: veInventario , modulo: "inventario" },
-      { ruta: "/produccion/remisiones", etiqueta: "Remisiones de planta", descripcion: "salidas de producto terminado de Clavicón, Balken y carpintería", uso: "Para emitir la remisión de salida de una planta sin entrar a Producción.", visible: (p) => ["almacen", "direccion", "corporativo", "admin"].includes(p.rol), modulo: "inventario" },
-      { ruta: "/inventario/existencias", etiqueta: "Existencias", descripcion: "lo que hay en cada almacén", uso: "Para consultar stock antes de pedir o de prometer entrega.", visible: veInventario , modulo: "inventario" },
-      { ruta: "/almacen/conteo-tablero", etiqueta: "Tablero del conteo (en vivo)", descripcion: "quién está contando, qué lleva y en qué lugar está", uso: "El día del conteo: personas activas, ítems y cantidades por persona, por lugar y por artículo, ritmo de captura y últimas capturas; se actualiza solo.", visible: (p) => ["admin", "corporativo", "direccion", "almacen"].includes(p.rol), modulo: "inventario" },
-      { ruta: "/inventario/resumen", etiqueta: "Resumen de inventario", descripcion: "valor por empresa y días en que se cargó la información", uso: "Ver qué tan al día está el inventario: última captura por empresa y qué se registró cada día.", visible: veInventario, modulo: "inventario" },
-      { ruta: "/inventario/match", etiqueta: "Match con OC/OV", descripcion: "avance de recepción y embarque por orden y partida", uso: "Qué falta por recibir o embarcar de cada orden; lo que el proveedor aún debe.", visible: veInventario , modulo: "inventario" },
+      { ruta: "/inventario/existencias", etiqueta: "Existencias y conteo", descripcion: "lo que hay en cada almacén", uso: "Para consultar stock antes de pedir o de prometer entrega.", visible: veInventario , modulo: "inventario", niveles: [{ etiqueta: "Existencias", ruta: "/inventario/existencias" }, { etiqueta: "Tablero del conteo (en vivo)", ruta: "/almacen/conteo-tablero", visible: (p) => ["admin", "corporativo", "direccion", "almacen"].includes(p.rol) }, { etiqueta: "Resumen de inventario", ruta: "/inventario/resumen" }] },
+      { ruta: "/inventario/conteo", etiqueta: "Conteo de inventario", descripcion: "cuenta y registra los ítems que tienes a la vista; cada uno recibe su etiqueta QR", uso: "El día del conteo: elige la empresa dueña del inventario, captura cada ítem con cantidad, unidad y ubicación, e imprime las etiquetas QR. Queda registrado quién contó qué y cuándo.", visible: (p) => p.rol !== "pendiente" },
+      { ruta: "/inventario/remisiones", etiqueta: "Remisiones de almacén", descripcion: "entregas de almacén con QR", uso: "Consultar, reimprimir y confirmar entregas escaneando el QR.", visible: veInventario , modulo: "inventario" },
       { ruta: "/almacen/herramienta", etiqueta: "Herramienta y equipo", descripcion: "piezas con folio, solicitudes de obra y resguardos", uso: "El supervisor pide para su obra; almacén surte con las piezas (folio y etiqueta), imprime el resguardo para firma y recibe de regreso.", visible: veHerramienta, modulo: "inventario" },
     ],
   },
@@ -246,14 +253,13 @@ export const SECCIONES: SeccionMenu[] = [
   },
   {
     clave: "contabilidad",
-    grupo: "finanzas",
+    grupo: "contabilidad",
     area: "contabilidad",
     titulo: "Contabilidad",
     proposito: "Carga de archivos, pendientes, datos fiscales y SAT.",
     entradas: [
       { ruta: "/carga", etiqueta: "Carga de archivos", descripcion: "estados de cuenta, CFDI y catálogo OC/OV", uso: "Cada corte: sube el PDF del banco y el zip de CFDI; el catálogo OC/OV se trae del backoffice.", visible: veFinanzasCompleto , modulo: "conciliacion" },
       { ruta: "/pendientes", etiqueta: "Pendientes", descripcion: "concentrado por proveedor", uso: "Qué falta pagar o facturar, agrupado por proveedor.", visible: veFinanzasCompleto , modulo: "conciliacion" },
-      { ruta: "/finanzas/por-autorizar", etiqueta: "Bandeja de aprobaciones", descripcion: "OC del backoffice, requisiciones y Excel que esperan autorización", uso: "Autoriza o rechaza; al programar el pago también se autoriza. Resumen y lista en la misma pantalla.", visible: (p) => p.rol === "direccion" || esAdmin(p), modulo: "conciliacion" },
       { ruta: "/perfil-fiscal", etiqueta: "Perfil fiscal", descripcion: "datos fiscales y legales de cada empresa", uso: "Razón social, RFC, representante legal y domicilio que salen en contratos y documentos.", visible: veFinanzasCompleto , modulo: "conciliacion" },
       { ruta: "/contabilidad/remisiones", etiqueta: "Remisiones por facturar", descripcion: "remisiones de almacén y planta de todas las empresas, listas para facturar", uso: "Cada remisión de salida llega aquí con su folio REM; al entregarse te avisa. Un clic: Facturada (con el CFDI del SAT o el folio) o No lleva factura.", visible: (p) => esAdmin(p) || esContabilidad(p) || p.rol === "corporativo" || p.rol === "direccion", modulo: "conciliacion" },
       { ruta: "/contabilidad/facturacion", etiqueta: "Facturación (factura.com)", descripcion: "conecta cada empresa con factura.com y factura las órdenes de venta con un clic", uso: "Captura una vez las llaves de la API y la serie; después cada OV se timbra con un clic (también desde Órdenes). PDF, XML, reenviar y cancelar.", visible: (p) => esAdmin(p) || esContabilidad(p) || p.rol === "corporativo" || p.rol === "direccion", modulo: "conciliacion" },
@@ -266,15 +272,18 @@ export const SECCIONES: SeccionMenu[] = [
     grupo: "operacion",
     area: "operacion",
     titulo: "Obras",
-    proposito: "Proyectos, planos, avance y precios unitarios.",
+    proposito: "Ficha de obra, planos, precios unitarios, requisiciones, avance y estimaciones.",
     entradas: [
-      { ruta: "/proyectos", etiqueta: "Proyectos", descripcion: "obras y proyectos con sus planos y avance", uso: "Para ver o registrar una obra, su responsable y sus archivos.", visible: (p) => veOperacion(p) || modulo("proyectos")(p) || conPermiso("proyectos")(p), modulo: "proyectos" },
-      { ruta: "/precios", etiqueta: "Precios unitarios", descripcion: "análisis de precio unitario y catálogo de insumos", uso: "Para cotizar: arma el análisis, almacén pone precios, dirección autoriza y se publica.", visible: (p) => veOperacion(p) || modulo("precios")(p) },
+      { ruta: "/proyectos", etiqueta: "Ficha de obra y planos", descripcion: "obras y proyectos con sus planos y avance", uso: "Para ver o registrar una obra, su responsable y sus archivos.", visible: (p) => veOperacion(p) || modulo("proyectos")(p) || conPermiso("proyectos")(p), modulo: "proyectos" },
+      { ruta: "/precios", etiqueta: "Precios unitarios y conceptos", descripcion: "análisis de precio unitario y catálogo de insumos", uso: "Para cotizar: arma el análisis, almacén pone precios, dirección autoriza y se publica.", visible: (p) => veOperacion(p) || modulo("precios")(p) },
+      { ruta: "/requisiciones", etiqueta: "Requisiciones", descripcion: "solicitudes de material por obra", uso: "El responsable pide; compras resuelve renglón por renglón.", visible: (p) => veOperacion(p) || modulo("requisiciones")(p) || modulo("proyectos")(p) || conPermiso("requisiciones")(p) || conPermiso("proyectos")(p) },
+      { ruta: "/obras/avance", etiqueta: "Avance físico", descripcion: "lo ejecutado de cada concepto del catálogo del cliente, ponderado por importe", uso: "Captura la cantidad ejecutada de cada concepto; el % físico de la obra pesa cada concepto por su importe y es el que usa el avance físico-financiero.", visible: (p) => p.rol === "direccion" || p.rol === "empresa" || esAdmin(p), modulo: "proyectos" },
+      { ruta: "/obras/estimaciones", etiqueta: "Estimaciones", descripcion: "facturas y estimaciones de cada obra con su IVA real, cobrado y por estimar", uso: "Liga a cada obra sus facturas del SAT (estimación, anticipo o factura) o registra una estimación sin CFDI; de ahí sale lo estimado y lo cobrado del avance físico-financiero.", visible: (p) => p.rol === "direccion" || p.rol === "empresa" || esAdmin(p), modulo: "proyectos" },
     ],
   },
   {
     clave: "produccion",
-    grupo: "operacion",
+    grupo: "planta",
     area: "operacion",
     titulo: "Producción",
     proposito: "Las plantas: Clavicón, Balken y carpintería.",
@@ -288,7 +297,7 @@ export const SECCIONES: SeccionMenu[] = [
   },
   {
     clave: "seguridad",
-    grupo: "operacion",
+    grupo: "planta",
     area: "operacion",
     titulo: "Seguridad y monitoreo",
     proposito: "Caseta: qué sale y si cuadra con la remisión.",
@@ -299,7 +308,7 @@ export const SECCIONES: SeccionMenu[] = [
   },
   {
     clave: "fletes",
-    grupo: "operacion",
+    grupo: "planta",
     area: "logistica",
     titulo: "Logística",
     proposito: "Unidades, calendario de reservas y averías.",
@@ -473,11 +482,9 @@ export const SECCIONES: SeccionMenu[] = [
     proposito: "Empresas, proveedores, items y clientes del grupo.",
     entradas: [
       { ruta: "/catalogos/empresas", etiqueta: "Empresas", descripcion: "razón social, RFC, domicilio y cuenta para depósito", uso: "Dirección da de alta y corrige las empresas del grupo con los datos que salen impresos en órdenes y cotizaciones; las que ya no operan se desactivan.", visible: (p) => esAdmin(p) || p.rol === "direccion", modulo: "inventario" },
-      { ruta: "/compras/catalogo", etiqueta: "Proveedores y costos", descripcion: "alta, precios de lista e histórico de costos", uso: "Da de alta proveedores y lo que te venden con su precio s/IVA; ve cuánto les has pagado por cada cosa y compara precios entre proveedores.", visible: veOrdenes, modulo: "inventario" },
       { ruta: "/compras/items", etiqueta: "Items", descripcion: "materiales, consumibles, herramienta y servicios sin proveedor", uso: "Da de alta cada item una vez (clave, unidad, categoría, IVA y precio de referencia s/IVA); sale en el buscador de órdenes y requisiciones y cada proveedor liga su precio.", visible: veOrdenes, modulo: "inventario" },
       { ruta: "/inventario/productos", etiqueta: "Productos por empresa", descripcion: "catálogo de productos por empresa", uso: "Corregir nombres, unidades y códigos de barras.", visible: veInventario , modulo: "inventario" },
       { ruta: "/catalogos/fusiones", etiqueta: "Duplicados y fusiones", descripcion: "items y artículos repetidos o parecidos; fusionarlos con su inventario", uso: "Revisa los grupos de nombres parecidos que detecta la base, elige cuál se conserva y fusiona los demás: inventario, conteos, requisiciones, ventas y precios de proveedor pasan al conservado; se puede deshacer.", visible: (p) => esAdmin(p) || ["almacen", "corporativo", "direccion"].includes(p.rol), modulo: "inventario" },
-      { ruta: "/catalogos/clientes", etiqueta: "Clientes", descripcion: "datos fiscales y de contacto", uso: "Alta y corrección de clientes; salen en el cotizador, las OV, el punto de venta, el CRM y crédito. Si ya se usó, se desactiva en vez de borrarse.", visible: veClientes, modulo: "inventario" },
     ],
   },
   {
@@ -532,8 +539,32 @@ export function seccionesPara(
     .filter((s) => s.entradas.length > 0 && menuPermitido(perfil, s.clave));
 }
 
+/** Rutas de una entrada: la suya y las de sus niveles (una pantalla que solo
+ * vive como pestaña de otra entrada pertenece a la misma sección). */
+export function rutasDeEntrada(e: Pick<EntradaMenu, "ruta" | "niveles">): string[] {
+  const salida = [e.ruta];
+  const recorrer = (ns: NivelMenu[] | undefined) => {
+    for (const n of ns ?? []) {
+      salida.push(n.ruta);
+      recorrer(n.hijos);
+    }
+  };
+  recorrer(e.niveles);
+  return [...new Set(salida.map((r) => r.split(/[?#]/)[0]))];
+}
+
+const empataRuta = (ruta: string, e: EntradaMenu) => rutasDeEntrada(e).some((r) => ruta === r || ruta.startsWith(`${r}/`));
+
+/** Una entrada con filtro (?vista=, #ancla) es una liga a la pantalla de otro
+ * menú: la pantalla pertenece al menú donde vive sin filtro. */
+const esLiga = (e: EntradaMenu) => /[?#]/.test(e.ruta);
+
 export function seccionDeRuta(ruta: string): SeccionMenu | undefined {
-  return SECCIONES.find((s) => s.entradas.some((e) => ruta === e.ruta || ruta.startsWith(`${e.ruta}/`)));
+  const base = ruta.split(/[?#]/)[0];
+  return (
+    SECCIONES.find((s) => s.entradas.some((e) => !esLiga(e) && empataRuta(base, e))) ??
+    SECCIONES.find((s) => s.entradas.some((e) => empataRuta(base, e)))
+  );
 }
 
 /** ¿Esta ruta le toca a la organización de quien mira? Misma regla que
@@ -544,7 +575,7 @@ export function rutaPermitida(rutaConFiltro: string, alcance?: AlcanceOrganizaci
   if (!alcance || alcance.esMaestra) return true;
   // Los atajos del tablero llevan filtro (?ver=…, #sección): se valida la ruta.
   const ruta = rutaConFiltro.split(/[?#]/)[0];
-  const entrada = SECCIONES.flatMap((s) => s.entradas).find((e) => ruta === e.ruta || ruta.startsWith(`${e.ruta}/`));
+  const entrada = SECCIONES.flatMap((s) => s.entradas).find((e) => empataRuta(ruta, e));
   if (!entrada) return false;
   return entrada.personal === true || (!!entrada.modulo && alcance.modulos.includes(entrada.modulo));
 }
