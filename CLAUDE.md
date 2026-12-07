@@ -537,6 +537,21 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   (cambia solo `pdf-estado-cuenta-banorte.ts`; en lo desplegado el mensaje final
   "no se encontró la tabla…" dice "en la tabla del PDF", sin efecto). Delia
   vuelve a subir el PDF; lo ya cargado no se duplica.
+- **Qué no pasa por almacén (7-dic-2026, Laura: "las órdenes de compra que
+  sean de Proyecto X que no pasen a almacén; tampoco las órdenes de servicio;
+  se deben de confirmar directo. También los impuestos, 3%, IMSS, INFONAVIT,
+  ISR")** (`20261207100000`, aplicada como `oc_sin_recepcion_almacen` y
+  `_2_rapida`): `fn_oc_va_a_almacen(tipo, proyecto, proveedor)` (immutable,
+  se inlina) = false para OS, proyecto "Proyecto X" y proveedores de gobierno
+  (IMSS, INFONAVIT, SAT, Gobierno del Estado —3 % sobre nómina, licencias,
+  verificaciones—, Tesorería, Secretaría de Finanzas/Planeación).
+  `v_oc_por_recibir` (Inventario › Por recibir) las deja fuera: de 2,671 a
+  1,367 órdenes. En la app `vaAAlmacen` / `pasosOc` (`lib/pagosOc.ts`, con
+  pruebas): su barra de pasos termina en "pagada" ("pagada · no pasa por
+  almacén") y en `/ordenes` salen "pagada" (`etapaOrdenCompra`). La primera
+  versión revisaba también las partidas y tardaba 12 s para Alma (RLS por
+  renglón); ninguna orden de impuestos se detectaba solo por partida.
+  **Proveedor de gobierno nuevo → agregarlo a las dos reglas.**
 - **Backoffice caído 7-oct-2026**: `api_ocs_aut`/`api_ov_aut` responden 500
   con página HTML "Access denied for user 'dxjldwfg_backoffice'" (su Laravel
   no entra a su MySQL). En Acumulado se ve como "invalid input syntax for

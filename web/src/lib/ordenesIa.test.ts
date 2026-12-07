@@ -83,3 +83,10 @@ test("Excel por el número del folio: OC y OS comparten serie (Laura, 24-oct-202
   assert.deepEqual(claveFolio("41492"), { serie: "", numero: 41492 });
   assert.deepEqual(claveFolio("IA-OV-0001"), { serie: "IA-", numero: 1 });
 });
+
+test("etapaOrdenCompra: OC de Proyecto X o de impuestos pagada queda 'pagada', no 'por recibir'", () => {
+  const base = { fuente: "api", autorizacion: "autorizada", saldo: 0, total: 500 };
+  assert.equal(etapaOrdenCompra({ ...base, proyecto: "Proyecto X", proveedor: "OFFICE DEPOT" }, "OC").etiqueta, "pagada");
+  assert.equal(etapaOrdenCompra({ ...base, proyecto: "Obra", proveedor: "INSTITUTO MEXICANO DEL SEGURO SOCIAL" }, "OC").etiqueta, "pagada");
+  assert.equal(etapaOrdenCompra({ ...base, proyecto: "Obra", proveedor: "ACEROS" }, "OC").etiqueta, "pagada · por recibir");
+});

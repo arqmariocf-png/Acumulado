@@ -5,7 +5,7 @@ import { supabase, urlFuncion } from "../../lib/supabase";
 import { prepararArchivo } from "../../lib/comprimirArchivo";
 import { errorDeFuncion } from "../../lib/funciones";
 import { moneda } from "../../lib/saldosEmpresas";
-import { ETIQUETA_AUTORIZACION, ETIQUETA_CONDICION, comentarioPago, ETIQUETA_ETAPA_OC, ETIQUETA_ORDEN_OC, PASOS_OC, ordenarOcs, type OrdenOc, esOcEfectivo, estadoPagoOc, etapaOc, porProgramarOc, fechaPagoSugerida, montoPagoSugerido, saldoOc, textoVencimiento, vencimientoCredito, type Autorizacion, type CondicionPago } from "../../lib/pagosOc";
+import { ETIQUETA_AUTORIZACION, ETIQUETA_CONDICION, comentarioPago, ETIQUETA_ETAPA_OC, ETIQUETA_ORDEN_OC, pasosOc, vaAAlmacen, ordenarOcs, type OrdenOc, esOcEfectivo, estadoPagoOc, etapaOc, porProgramarOc, fechaPagoSugerida, montoPagoSugerido, saldoOc, textoVencimiento, vencimientoCredito, type Autorizacion, type CondicionPago } from "../../lib/pagosOc";
 import { BotonVerOc } from "../requisiciones/VerOrdenCompra";
 import { OcPorAutorizar } from "./OcPorAutorizar";
 import { DatosBancariosProveedor } from "../../components/DatosBancariosProveedor";
@@ -561,7 +561,8 @@ function FilaOc({ oc, hoy, empresa, cuentas, abierta, onAbrir, onAviso, seleccio
   });
   const [etiqueta, clase] = ESTADO_PAGO[estadoPagoOc(oc)];
   const etapa = etapaOc(oc);
-  const pasoActual = PASOS_OC.indexOf(etapa);
+  const pasos = pasosOc(oc);
+  const pasoActual = pasos.indexOf(etapa);
   const autorizada = oc.autorizacion === "autorizada";
   const venc = vencimientoCredito(oc.vence, hoy);
   const claseVenc = venc?.estado === "vencida" ? "text-red-700 font-medium" : venc?.estado === "por_vencer" ? "text-amber-700 font-medium" : "text-slate-500";
@@ -662,10 +663,10 @@ function FilaOc({ oc, hoy, empresa, cuentas, abierta, onAbrir, onAviso, seleccio
           <span className="font-medium tabular-nums">{moneda(saldo)}</span>
           <div>
             <span className={`rounded-full px-2 py-0.5 text-[11px] ${clase}`} title={ETIQUETA_ETAPA_OC[etapa]}>
-              {etapa === "programada" ? "programado a pago" : etapa === "recibida" ? "recibida" : etapa === "pagada" ? (oc.recepcion_estado === "parcial" ? "pagada · recepción parcial" : "pagada · por recibir") : etiqueta}
+              {etapa === "programada" ? "programado a pago" : etapa === "recibida" ? "recibida" : etapa === "pagada" ? (!vaAAlmacen(oc) ? "pagada · no pasa por almacén" : oc.recepcion_estado === "parcial" ? "pagada · recepción parcial" : "pagada · por recibir") : etiqueta}
             </span>
             <div className="mt-0.5 flex gap-0.5" aria-hidden="true">
-              {PASOS_OC.map((p, i) => (
+              {pasos.map((p, i) => (
                 <span key={p} className={`h-1 w-4 rounded-sm ${etapa !== "rechazada" && i <= pasoActual ? "bg-emerald-500" : "bg-slate-200"}`} title={ETIQUETA_ETAPA_OC[p]} />
               ))}
             </div>

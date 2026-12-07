@@ -1,3 +1,4 @@
+import { vaAAlmacen } from "./pagosOc.ts";
 /** Órdenes propias de Acumulado (OC / OS / OV con folio IA-<tipo>-0001).
  * Costos y precios de partida van SIN IVA; el IVA se calcula por partida.
  * Puro, con pruebas. La base recalcula todo en fn_orden_ia_guardar. */
@@ -85,6 +86,8 @@ export interface EstadoOrdenCompra {
   total?: number | null;
   programado?: number | null;
   recepcion_estado?: string | null;
+  proyecto?: string | null;
+  proveedor?: string | null;
 }
 
 /** Etapa de una OC/OS para la lista: cancelada · rechazada · por autorizar ·
@@ -95,7 +98,8 @@ export function etapaOrdenCompra(o: EstadoOrdenCompra, tipo: "OC" | "OS"): { eti
   }
   if (o.autorizacion !== "autorizada") return { etiqueta: "por autorizar", tono: "ambar" };
   const pagada = Number(o.saldo ?? 0) <= 0.01 && Number(o.total ?? 0) > 0;
-  if (pagada && (tipo === "OS" || o.recepcion_estado === "recibida")) return { etiqueta: tipo === "OS" ? "pagada" : "pagada y recibida", tono: "verde" };
+  if (pagada && !vaAAlmacen({ tipo, proyecto: o.proyecto, proveedor: o.proveedor })) return { etiqueta: "pagada", tono: "verde" };
+  if (pagada && o.recepcion_estado === "recibida") return { etiqueta: "pagada y recibida", tono: "verde" };
   if (pagada) return { etiqueta: "pagada · por recibir", tono: "azul" };
   if (Number(o.programado ?? 0) > 0) return { etiqueta: "pago programado", tono: "azul" };
   return { etiqueta: "autorizada", tono: "azul" };

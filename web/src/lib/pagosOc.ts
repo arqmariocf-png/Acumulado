@@ -103,6 +103,9 @@ export const ETIQUETA_ETAPA_OC: Record<EtapaOc, string> = {
 
 export interface OcEnCadena {
   autorizacion: Autorizacion;
+  tipo?: string | null;
+  proyecto?: string | null;
+  proveedor?: string | null;
   total: number | null;
   pagado: number;
   programado?: number;
@@ -112,6 +115,27 @@ export interface OcEnCadena {
 
 /** Orden de los pasos para pintar el avance (rechazada no avanza). */
 export const PASOS_OC: EtapaOc[] = ["por_autorizar", "por_programar", "programada", "pagada", "recibida"];
+/** Pasos de una orden que no pasa por almacén: termina al pagarse. */
+export const PASOS_OC_SIN_ALMACEN: EtapaOc[] = ["por_autorizar", "por_programar", "programada", "pagada"];
+
+const sinAcentos = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+const RE_PROVEEDOR_GOBIERNO =
+  /(SEGURO SOCIAL|\bIMSS\b|INFONAVIT|FONDO NACIONAL DE LA VIVIENDA|ADMINISTRACION TRIBUTARIA|\bSAT\b|GOBIERNO DEL ESTADO|TESORERIA|SECRETARIA DE FINANZAS|SECRETARIA DE PLANEACION)/;
+
+/** ¿La orden pasa por almacén? (Laura, 7-dic-2026: "las de Proyecto X que no
+ * pasen a almacén, tampoco las órdenes de servicio; se deben confirmar directo.
+ * También los impuestos, 3%, IMSS, INFONAVIT, ISR"). Misma regla que
+ * `fn_oc_va_a_almacen` en la base (que filtra Inventario › Por recibir). */
+export function vaAAlmacen(oc: { tipo?: string | null; proyecto?: string | null; proveedor?: string | null }): boolean {
+  if ((oc.tipo ?? "OC") === "OS") return false;
+  if (sinAcentos(oc.proyecto ?? "").includes("PROYECTO X")) return false;
+  if (RE_PROVEEDOR_GOBIERNO.test(sinAcentos(oc.proveedor ?? "").replace(/[,.]/g, ""))) return false;
+  return true;
+}
+
+export function pasosOc(oc: OcEnCadena): EtapaOc[] {
+  return vaAAlmacen(oc) ? PASOS_OC : PASOS_OC_SIN_ALMACEN;
+}
 
 export function etapaOc(oc: OcEnCadena): EtapaOc {
   if (oc.autorizacion === "rechazada") return "rechazada";
