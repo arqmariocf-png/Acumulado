@@ -76,6 +76,7 @@ test("XML de CFDI a renglón de cfdi (factura y complemento de pago)", () => {
     tipo: "recibido", rfc: "ACE010101AB1", folio: "45A9B49C-59E2-4593-8EA5-C1CEABA0A248", total: 1160, periodo: "202609",
     contraparte: "ACEROS & MAS", fecha: "2026-09-15", es_complemento_pago: false,
     tipo_comprobante: "I", metodo_pago: "PPD", forma_pago: "99", relacionados: [],
+    subtotal: null, iva: null, retenciones: null,
   });
   const p = filaCfdi(leerCfdiXml(PAGO)!, "emitido")!;
   assert.equal(p.total, 300);
@@ -89,6 +90,24 @@ test("XML de CFDI a renglón de cfdi (factura y complemento de pago)", () => {
   assert.equal(nc.tipo_comprobante, "E");
   assert.deepEqual(nc.relacionados, [{ uuid: "45A9B49C-59E2-4593-8EA5-C1CEABA0A248", importe: null, tipo_relacion: "01" }]);
   assert.equal(leerCfdiXml("<html/>"), null);
+});
+
+const ESTIMACION = `<cfdi:Comprobante Version="4.0" Fecha="2026-11-30T10:00:00" SubTotal="100000.00" Descuento="5000.00" Total="104025.00" TipoDeComprobante="I" MetodoPago="PPD"><cfdi:Emisor Rfc="ERG010101AA1" Nombre="ERGODINOVA"/><cfdi:Receptor Rfc="VME640813HF6" Nombre="VOLKSWAGEN"/><cfdi:Conceptos><cfdi:Concepto Importe="100000.00" Descuento="5000.00"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="95000" Impuesto="002" TasaOCuota="0.160000" Importe="15200.00"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto></cfdi:Conceptos><cfdi:Impuestos TotalImpuestosTrasladados="15200.00" TotalImpuestosRetenidos="5700.00"><cfdi:Retenciones><cfdi:Retencion Impuesto="002" Importe="5700.00"/></cfdi:Retenciones><cfdi:Traslados><cfdi:Traslado Base="95000" Impuesto="002" TasaOCuota="0.160000" Importe="15200.00"/></cfdi:Traslados></cfdi:Impuestos><cfdi:Complemento><implocal:ImpuestosLocales version="1.0" TotaldeRetenciones="475.00" TotaldeTraslados="0.00"><implocal:RetencionesLocales ImpLocRetenido="5 AL MILLAR" TasadeRetencion="0.50" Importe="475.00"/></implocal:ImpuestosLocales><tfd:TimbreFiscalDigital UUID="AAAAAAAA-1111-2222-3333-444444444444"/></cfdi:Complemento></cfdi:Comprobante>`;
+const SIN_IVA = `<cfdi:Comprobante Fecha="2026-11-30T10:00:00" SubTotal="5000" Total="5000" TipoDeComprobante="I"><cfdi:Emisor Rfc="A"/><cfdi:Receptor Rfc="B"/><cfdi:Conceptos><cfdi:Concepto Importe="5000"/></cfdi:Conceptos><cfdi:Complemento><tfd:TimbreFiscalDigital UUID="BBBBBBBB-1111-2222-3333-444444444444"/></cfdi:Complemento></cfdi:Comprobante>`;
+
+test("importes reales del CFDI: subtotal menos descuento, IVA del comprobante y retenciones", () => {
+  const e = filaCfdi(leerCfdiXml(ESTIMACION)!, "emitido")!;
+  assert.equal(e.subtotal, 95000);
+  assert.equal(e.iva, 15200);
+  assert.equal(e.retenciones, 6175);
+  assert.equal(e.total, 104025);
+  const s0 = filaCfdi(leerCfdiXml(SIN_IVA)!, "emitido")!;
+  assert.equal(s0.subtotal, 5000);
+  assert.equal(s0.iva, 0);
+  assert.equal(s0.retenciones, 0);
+  const p = filaCfdi(leerCfdiXml(PAGO)!, "emitido")!;
+  assert.equal(p.subtotal, null);
+  assert.equal(p.iva, null);
 });
 
 test("rango siguiente: desde el inicio del año o 3 días antes de lo último, hasta ayer", () => {

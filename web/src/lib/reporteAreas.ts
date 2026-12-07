@@ -270,7 +270,7 @@ export const AREAS_REPORTE: Record<AreaReporte, ConfigArea> = {
     clave: "operacion",
     titulo: "Operación (obras)",
     cubre: "obras activas · gasto real contra presupuesto · tareas de obra · requerimientos",
-    ruta: "/finanzas/obras",
+    ruta: "/finanzas/avance-financiero",
     indicadores: [
       { clave: "obras_activas", etiqueta: "Obras activas", formato: "n", destacado: true, sub: (i) => `${n0(i.obras_con_gasto)} con gasto · ${n0(i.obras_con_presupuesto)} con presupuesto`, liga: "/proyectos" },
       { clave: "gasto_periodo", etiqueta: "Gasto del periodo (OC/OS, mano de obra y control)", formato: "money", destacado: true, masEsMejor: false, sub: () => "s/IVA, por mes de emisión", liga: "/finanzas/avance-financiero?vista=periodo" },

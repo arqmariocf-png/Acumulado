@@ -20,6 +20,10 @@ export interface DatosResumenObra {
   hechas: number;
   requisiciones: { etapa: EtapaRequisicion; estado: string; avance_pct?: number | null }[];
   pu: { estado: PuEstado; cliente_autorizado_en: string | null }[];
+  /** Catálogo del cliente con su avance (7-dic-2026): si tiene importe, el
+   * avance físico es lo ejecutado × P.U. entre el importe, igual que el
+   * reporte físico-financiero de Finanzas. */
+  catalogo?: { importe: number; ejecutado: number } | null;
 }
 
 export interface ResumenObraCalculado {
@@ -41,7 +45,7 @@ export interface ResumenObraCalculado {
  * físico: la usan el resumen de la obra, el de todas las obras y Finanzas ›
  * Avance financiero (23-oct-2026, Mario: "el avance físico sigue sin
  * coincidir"). */
-export function avanceFisicoDe(d: Pick<DatosResumenObra, "tarjetas" | "hechas" | "requisiciones" | "pu">): {
+export function avanceFisicoDe(d: Pick<DatosResumenObra, "tarjetas" | "hechas" | "requisiciones" | "pu" | "catalogo">): {
   avanceTareas: number | null;
   avanceSuministro: number | null;
   avancePu: number | null;
@@ -51,7 +55,8 @@ export function avanceFisicoDe(d: Pick<DatosResumenObra, "tarjetas" | "hechas" |
   const avanceSuministro = avanceRequisiciones(d.requisiciones);
   const avancePu = d.pu.length > 0 ? contarSemaforoPu(d.pu).avance_pct : null;
   const fisicos = [avanceTareas, avanceSuministro, avancePu].filter((x): x is number => x !== null);
-  const avanceFisico = fisicos.length > 0 ? fisicos.reduce((s, x) => s + x, 0) / fisicos.length : null;
+  const promedio = fisicos.length > 0 ? fisicos.reduce((s, x) => s + x, 0) / fisicos.length : null;
+  const avanceFisico = d.catalogo && d.catalogo.importe > 0 ? Math.min((100 * d.catalogo.ejecutado) / d.catalogo.importe, 100) : promedio;
   return { avanceTareas, avanceSuministro, avancePu, avanceFisico };
 }
 

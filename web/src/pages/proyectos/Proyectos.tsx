@@ -9,7 +9,6 @@ import { puedeCrearObra, revisarObra } from "../../lib/altaObra";
 import type { Proyecto, PuEstado } from "../../types/database";
 import { PuntosSemaforoPu } from "./SemaforoPreciosUnitarios";
 import { AlmacenPorProyecto, PuntosAlmacen, useRequisicionesPorProyecto } from "./AlmacenProyectos";
-import { ResumenObrasDirector } from "./ResumenObrasDirector";
 import { AsignarObras } from "./AsignarObras";
 
 
@@ -181,10 +180,17 @@ export function Proyectos() {
         </form>
       )}
 
-      {/* Solo el director general: resumen físico-financiero de todas las obras. */}
+      {/* El físico-financiero de todas las obras vive en un solo reporte oficial
+          (Finanzas › Presupuestos › Avance físico-financiero, 7-dic-2026); aquí solo la liga. */}
       {veResumenObras && (
-        <div id="resumen-obras">
-          <ResumenObrasDirector />
+        <div id="resumen-obras" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-4">
+          <div>
+            <p className="font-medium text-slate-900">Avance físico-financiero de las obras</p>
+            <p className="text-sm text-slate-500">Contrato, avance, estimado y cobrado contra presupuesto, gastado y pagado, sin IVA o con IVA, con sus dos semáforos.</p>
+          </div>
+          <Link to="/finanzas/avance-financiero" className="rounded bg-slate-900 px-3 py-2 text-sm font-medium text-white">
+            Abrir el reporte
+          </Link>
         </div>
       )}
 

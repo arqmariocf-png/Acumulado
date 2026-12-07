@@ -258,6 +258,35 @@ export interface CfdiLeido {
    * pagado; otros comprobantes: los CFDI relacionados (nota de crédito → la
    * factura que corrige) con su TipoRelacion. */
   relacionados: { uuid: string; importe: number | null; tipo_relacion: string | null }[];
+  /** Importes reales del comprobante (no un ×1.16): SubTotal, Descuento, IVA
+   * trasladado (Impuesto 002 del nodo Impuestos del comprobante) y el total
+   * de impuestos retenidos (ISR / IVA retenido). null si el XML no los trae. */
+  subtotal: number | null;
+  descuento: number | null;
+  ivaTrasladado: number | null;
+  retenciones: number | null;
+}
+
+const num = (t: string | undefined): number | null => (t == null || t === "" || !Number.isFinite(Number(t)) ? null : Number(t));
+const centavos = (n: number) => Math.round(n * 100) / 100;
+
+/** Impuestos del COMPROBANTE (el nodo Impuestos que va después de Conceptos;
+ * los de cada concepto no se suman otra vez). */
+function impuestosComprobante(xml: string): { iva: number | null; retenciones: number | null } {
+  const fin = xml.search(/<\/(?:[\w.-]+:)?Conceptos>/);
+  const resto = fin >= 0 ? xml.slice(fin) : xml;
+  const corte = resto.search(/<(?:[\w.-]+:)?Complemento\b/);
+  const zona = corte >= 0 ? resto.slice(0, corte) : resto;
+  const imp = zona.match(/<(?:[\w.-]+:)?Impuestos\b[^>]*>/);
+  if (!imp) return { iva: null, retenciones: null };
+  const a = atributos(imp[0]);
+  let iva: number | null = null;
+  for (const t of zona.matchAll(/<(?:[\w.-]+:)?Traslado\b[^>]*>/g)) {
+    const at = atributos(t[0]);
+    if (at.Impuesto === "002" && at.Importe != null) iva = centavos((iva ?? 0) + Number(at.Importe));
+  }
+  if (iva == null && a.TotalImpuestosTrasladados != null) iva = num(a.TotalImpuestosTrasladados);
+  return { iva: iva ?? (a.TotalImpuestosTrasladados != null ? 0 : null), retenciones: num(a.TotalImpuestosRetenidos) };
 }
 
 /** Lee lo necesario de un XML de CFDI 3.3/4.0 (sin DOM). */
@@ -288,6 +317,17 @@ export function leerCfdiXml(xml: string): CfdiLeido | null {
     metodoPago: c.MetodoPago ? c.MetodoPago.toUpperCase() : null,
     formaPago: c.FormaPago ?? null,
     relacionados: relacionadosDe(xml),
+    subtotal: num(c.SubTotal),
+    descuento: num(c.Descuento),
+    ...(() => {
+      const i = impuestosComprobante(xml);
+      // Sin nodo Impuestos el comprobante no traslada nada: IVA 0 si hay SubTotal.
+      // Retenciones locales (5 al millar, obra pública…) van en el complemento implocal.
+      const loc = xml.match(/<(?:[\w.-]+:)?ImpuestosLocales\b[^>]*>/);
+      const locales = loc ? num(atributos(loc[0]).TotaldeRetenciones) ?? 0 : 0;
+      const ret = i.retenciones ?? (c.SubTotal != null ? 0 : null);
+      return { ivaTrasladado: i.iva ?? (c.SubTotal != null ? 0 : null), retenciones: ret == null ? (locales ? locales : null) : centavos(ret + locales) };
+    })(),
   };
 }
 
@@ -321,6 +361,11 @@ export interface FilaCfdi {
   metodo_pago: string | null;
   forma_pago: string | null;
   relacionados: CfdiLeido["relacionados"];
+  /** Sin IVA (SubTotal − Descuento), IVA trasladado y retenciones; null en
+   * complementos de pago. */
+  subtotal: number | null;
+  iva: number | null;
+  retenciones: number | null;
 }
 
 /** Renglón de `cfdi` como lo deja la carga de Compac: UUID como folio, RFC y
@@ -344,6 +389,9 @@ export function filaCfdi(c: CfdiLeido, tipo: TipoCfdi): FilaCfdi | null {
     metodo_pago: c.metodoPago,
     forma_pago: c.formaPago,
     relacionados: c.relacionados,
+    subtotal: esPago || c.subtotal == null ? null : centavos(c.subtotal - (c.descuento ?? 0)),
+    iva: esPago ? null : c.ivaTrasladado,
+    retenciones: esPago ? null : c.retenciones,
   };
 }
 
