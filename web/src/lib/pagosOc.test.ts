@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comentarioPago, esOcEfectivo, estadoPagoOc, fechaPagoSugerida, montoPagoSugerido, saldoOc } from "./pagosOc.ts";
+import { comentarioPago, esOcEfectivo, estadoPagoOc, fechaPagoSugerida, montoPagoSugerido, saldoOc, vaAAlmacen, pasosOc } from "./pagosOc.ts";
 
 const oc = { total: 1160, pagado: 0, fecha_creacion: "2026-09-01", dias_credito: 30 };
 
@@ -103,4 +103,22 @@ test("comentarioPago junta el propio de la orden con el general del lote", () =>
   assert.equal(comentarioPago("pagar antes del viernes", null), "pagar antes del viernes");
   assert.equal(comentarioPago(" pagar antes del viernes ", "anticipo 50 %"), "anticipo 50 % · pagar antes del viernes");
   assert.equal(comentarioPago("urgente", "urgente"), "urgente");
+});
+
+test("vaAAlmacen: OS, Proyecto X y pagos al gobierno no pasan por almacén (Laura, 7-dic-2026)", () => {
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "Parque Real 63", proveedor: "ACEROS Y ENVASADOS" }), true);
+  assert.equal(vaAAlmacen({ tipo: "OS", proyecto: "Parque Real 63", proveedor: "ACEROS Y ENVASADOS" }), false);
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "Proyecto X", proveedor: "OFFICE DEPOT" }), false);
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "Parque Real 63", proveedor: "INSTITUTO MEXICANO DEL SEGURO SOCIAL" }), false);
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "Corporativo AEP", proveedor: "SERVICIOS DE ADMINISTRACIÓN TRIBUTARIA" }), false);
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "BBVA Puebla", proveedor: "INFONAVIT" }), false);
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "Obra", proveedor: "GOBIERNO DEL ESTADO DE PUEBLA" }), false);
+  assert.equal(vaAAlmacen({ tipo: "OC", proyecto: "Obra", proveedor: "SATURNO MATERIALES" }), true);
+});
+
+test("pasosOc y etapaOc: una orden sin almacén termina en pagada", () => {
+  const oc = { autorizacion: "autorizada" as const, total: 100, pagado: 100, tipo: "OS", proyecto: "Obra", proveedor: "X" };
+  assert.equal(etapaOc(oc), "pagada");
+  assert.deepEqual(pasosOc(oc), ["por_autorizar", "por_programar", "programada", "pagada"]);
+  assert.equal(pasosOc({ ...oc, tipo: "OC" }).includes("recibida"), true);
 });

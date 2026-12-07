@@ -1,3 +1,4 @@
+import { vaAAlmacen } from "./pagosOc.ts";
 /** Órdenes propias de Acumulado (OC / OS / OV con folio IA-<tipo>-0001).
  * Costos y precios de partida van SIN IVA; el IVA se calcula por partida.
  * Puro, con pruebas. La base recalcula todo en fn_orden_ia_guardar. */
@@ -85,6 +86,8 @@ export interface EstadoOrdenCompra {
   total?: number | null;
   programado?: number | null;
   recepcion_estado?: string | null;
+  proyecto?: string | null;
+  proveedor?: string | null;
 }
 
 /** Etapa de una OC/OS para la lista: cancelada · rechazada · por autorizar ·
@@ -95,7 +98,8 @@ export function etapaOrdenCompra(o: EstadoOrdenCompra, tipo: "OC" | "OS"): { eti
   }
   if (o.autorizacion !== "autorizada") return { etiqueta: "por autorizar", tono: "ambar" };
   const pagada = Number(o.saldo ?? 0) <= 0.01 && Number(o.total ?? 0) > 0;
-  if (pagada && (tipo === "OS" || o.recepcion_estado === "recibida")) return { etiqueta: tipo === "OS" ? "pagada" : "pagada y recibida", tono: "verde" };
+  if (pagada && !vaAAlmacen({ tipo, proyecto: o.proyecto, proveedor: o.proveedor })) return { etiqueta: "pagada", tono: "verde" };
+  if (pagada && o.recepcion_estado === "recibida") return { etiqueta: "pagada y recibida", tono: "verde" };
   if (pagada) return { etiqueta: "pagada · por recibir", tono: "azul" };
   if (Number(o.programado ?? 0) > 0) return { etiqueta: "pago programado", tono: "azul" };
   return { etiqueta: "autorizada", tono: "azul" };
@@ -138,6 +142,32 @@ export function ordenarPorFolio<T extends { folio: string }>(filas: T[]): T[] {
     const ka = claveFolio(a.folio);
     const kb = claveFolio(b.folio);
     return ka.serie.localeCompare(kb.serie) || ka.numero - kb.numero || a.folio.localeCompare(b.folio, "es", { numeric: true });
+  });
+}
+
+/** Orden en pantalla (Mario, 7-dic-2026: "que los folios de las OC/OS estén
+ * ordenados de más reciente a más viejo"). Antes se ordenaba por fecha y luego
+ * por folio como texto: el mismo día salían todas las IA-OS antes que las
+ * IA-OC, y una orden con fecha atrasada se iba abajo aunque fuera de las
+ * últimas capturadas. Ahora: cada serie de folios (IA-, RQ-, backoffice) va por
+ * su consecutivo de mayor a menor sin importar OC/OS/OV; las series se
+ * acomodan por la fecha más reciente que traen (normalmente IA- primero). */
+export function ordenarFolioReciente<T extends { folio: string; fecha: string | null }>(filas: T[]): T[] {
+  const masReciente = new Map<string, string>();
+  for (const f of filas) {
+    const serie = claveFolio(f.folio).serie;
+    const fecha = f.fecha ?? "";
+    if (!masReciente.has(serie) || (masReciente.get(serie) ?? "") < fecha) masReciente.set(serie, fecha);
+  }
+  return [...filas].sort((a, b) => {
+    const ka = claveFolio(a.folio);
+    const kb = claveFolio(b.folio);
+    if (ka.serie !== kb.serie) {
+      return (masReciente.get(kb.serie) ?? "").localeCompare(masReciente.get(ka.serie) ?? "") || ka.serie.localeCompare(kb.serie);
+    }
+    const na = Number.isFinite(ka.numero) ? ka.numero : -1;
+    const nb = Number.isFinite(kb.numero) ? kb.numero : -1;
+    return nb - na || b.folio.localeCompare(a.folio, "es", { numeric: true });
   });
 }
 
