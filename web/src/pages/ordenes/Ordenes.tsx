@@ -13,7 +13,7 @@ import { FacturarOrden } from "../../components/FacturarOrden";
 import { puedeFacturar } from "../../lib/facturacion";
 import { rutaVerArchivo } from "../../lib/verArchivo";
 import { indiceLigas, ligasDeOrden, separarLigas, textoLigas, type LigaInterempresa, type LigaTexto } from "../../lib/interempresa";
-import { csvOrdenes, csvOrdenesConDetalle, etapaOrdenCompra, type LineaExcelOrden, infoTipo, ordenEditable, type TipoOrden } from "../../lib/ordenesIa";
+import { csvOrdenes, csvOrdenesConDetalle, etapaOrdenCompra, type LineaExcelOrden, infoTipo, ordenEditable, ordenarFolioReciente, type TipoOrden } from "../../lib/ordenesIa";
 import { descargarCsv } from "../../lib/descargarArchivo";
 
 const dinero = (n: number | null | undefined) =>
@@ -225,12 +225,11 @@ export function Ordenes() {
     },
   });
 
-  // Más reciente primero: fecha y luego folio como número.
+  // Más reciente primero por folio: IA-OC-0990 e IA-OS-0991 comparten serie
+  // y se acomodan por su número (ordenarFolioReciente).
   const filas = useMemo(() => {
     const q = texto.trim().toLowerCase();
-    return (lista.data ?? [])
-      .filter((o) => !q || `${o.folio} ${o.contraparte ?? ""} ${o.proyecto ?? ""}`.toLowerCase().includes(q))
-      .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "") || b.folio.localeCompare(a.folio, "es", { numeric: true }));
+    return ordenarFolioReciente((lista.data ?? []).filter((o) => !q || `${o.folio} ${o.contraparte ?? ""} ${o.proyecto ?? ""}`.toLowerCase().includes(q)));
   }, [lista.data, texto]);
 
   const info = infoTipo(tipo);

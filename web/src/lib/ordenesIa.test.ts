@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { etapaOrdenCompra, ordenEditable, partidasParaGuardar, partidaVacia, revisarOrden, totalesPartidas, csvOrdenes, csvOrdenesConDetalle, ordenarPorFolio, claveFolio } from "./ordenesIa.ts";
+import { etapaOrdenCompra, ordenEditable, partidasParaGuardar, partidaVacia, revisarOrden, totalesPartidas, csvOrdenes, csvOrdenesConDetalle, ordenarPorFolio, claveFolio, ordenarFolioReciente } from "./ordenesIa.ts";
 
 test("totales sin IVA por partida, con y sin IVA", () => {
   const t = totalesPartidas([
@@ -89,4 +89,16 @@ test("etapaOrdenCompra: OC de Proyecto X o de impuestos pagada queda 'pagada', n
   assert.equal(etapaOrdenCompra({ ...base, proyecto: "Proyecto X", proveedor: "OFFICE DEPOT" }, "OC").etiqueta, "pagada");
   assert.equal(etapaOrdenCompra({ ...base, proyecto: "Obra", proveedor: "INSTITUTO MEXICANO DEL SEGURO SOCIAL" }, "OC").etiqueta, "pagada");
   assert.equal(etapaOrdenCompra({ ...base, proyecto: "Obra", proveedor: "ACEROS" }, "OC").etiqueta, "pagada · por recibir");
+});
+
+test("ordenarFolioReciente: OC y OS de la misma serie por número de mayor a menor, sin importar la fecha", () => {
+  const filas = [
+    { folio: "IA-OC-0990", fecha: "2026-12-05" },
+    { folio: "IA-OS-0991", fecha: "2026-12-05" },
+    { folio: "IA-OC-0993", fecha: "2026-12-01" },
+    { folio: "IA-OS-0992", fecha: "2026-12-07" },
+    { folio: "41422", fecha: "2026-10-13" },
+    { folio: "41300", fecha: "2026-10-20" },
+  ];
+  assert.deepEqual(ordenarFolioReciente(filas).map((f) => f.folio), ["IA-OC-0993", "IA-OS-0992", "IA-OS-0991", "IA-OC-0990", "41422", "41300"]);
 });

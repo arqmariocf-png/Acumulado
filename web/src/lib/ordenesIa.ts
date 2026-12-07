@@ -145,6 +145,32 @@ export function ordenarPorFolio<T extends { folio: string }>(filas: T[]): T[] {
   });
 }
 
+/** Orden en pantalla (Mario, 7-dic-2026: "que los folios de las OC/OS estén
+ * ordenados de más reciente a más viejo"). Antes se ordenaba por fecha y luego
+ * por folio como texto: el mismo día salían todas las IA-OS antes que las
+ * IA-OC, y una orden con fecha atrasada se iba abajo aunque fuera de las
+ * últimas capturadas. Ahora: cada serie de folios (IA-, RQ-, backoffice) va por
+ * su consecutivo de mayor a menor sin importar OC/OS/OV; las series se
+ * acomodan por la fecha más reciente que traen (normalmente IA- primero). */
+export function ordenarFolioReciente<T extends { folio: string; fecha: string | null }>(filas: T[]): T[] {
+  const masReciente = new Map<string, string>();
+  for (const f of filas) {
+    const serie = claveFolio(f.folio).serie;
+    const fecha = f.fecha ?? "";
+    if (!masReciente.has(serie) || (masReciente.get(serie) ?? "") < fecha) masReciente.set(serie, fecha);
+  }
+  return [...filas].sort((a, b) => {
+    const ka = claveFolio(a.folio);
+    const kb = claveFolio(b.folio);
+    if (ka.serie !== kb.serie) {
+      return (masReciente.get(kb.serie) ?? "").localeCompare(masReciente.get(ka.serie) ?? "") || ka.serie.localeCompare(kb.serie);
+    }
+    const na = Number.isFinite(ka.numero) ? ka.numero : -1;
+    const nb = Number.isFinite(kb.numero) ? kb.numero : -1;
+    return nb - na || b.folio.localeCompare(a.folio, "es", { numeric: true });
+  });
+}
+
 export function csvOrdenes(filas: { tipo: TipoOrden; folio: string; fecha: string | null; empresa: string; contraparte: string | null; forma_pago?: string | null; proyecto: string | null; total: number | null; estado: string; interempresa_ov?: string; interempresa_oc?: string }[]): string {
   const celda = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const tipoTexto: Record<TipoOrden, string> = { OC: "Compra", OS: "Servicio", OV: "Venta" };
