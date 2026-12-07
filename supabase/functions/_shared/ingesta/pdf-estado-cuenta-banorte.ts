@@ -409,6 +409,8 @@ function parsearFormatoEstadoCuentaMensual(textoCompleto: string, cuentaUltimos4
 const RE_ENCABEZADO_DETALLE = "Fecha Movimiento Cód. Trans. Concepto Retiros Depósitos Saldos";
 const RE_FECHA_ANCLA_DETALLE = /^(\d{2})\/([A-Za-z]{3})\.\/(\d{4})\s/gm;
 const RE_MOVIMIENTO_COD_TRANS = /^(\d+)\s+(\d+)\s*/;
+/** Importe escrito dentro del concepto: "$3,090.00 MXN". */
+const RE_MONTO_EN_CONCEPTO = /\$?-?[\d,]+\.\d{2}\s*MXN\b/g;
 const RE_CUENTA_SUCURSAL = /(\d{6,})\s\|\s\d{3,4}-SUCURSAL/;
 
 interface TotalesDetalle {
@@ -538,13 +540,30 @@ function parsearFormatoDetalleMovimientos(textoCompleto: string, cuentaUltimos4?
     const mMovCod = textoSinFecha.match(RE_MOVIMIENTO_COD_TRANS);
     const folio = mMovCod ? mMovCod[1] : null;
     const textoSinMovCod = mMovCod ? textoSinFecha.slice(mMovCod[0].length) : textoSinFecha;
-    const textoSinIva = textoSinMovCod.replace(RE_IVA_EMBEBIDO, "");
-    const montos = textoSinIva.match(RE_MONTO) ?? [];
+    // Un importe dentro del concepto ("Te depositaron $3,090.00 MXN a la
+    // tarjeta…", depósito en efectivo en cajero, 7-dic-2026) no es columna:
+    // se aparta antes de contar los montos y se regresa a la descripción.
+    const enConcepto: string[] = [];
+    const textoSinIva = textoSinMovCod
+      .replace(RE_IVA_EMBEBIDO, "")
+      .replace(RE_MONTO_EN_CONCEPTO, (t) => `\u0000${enConcepto.push(t) - 1}\u0000`);
+    const todos = textoSinIva.match(RE_MONTO) ?? [];
+    // Retiro o depósito y saldo son siempre los dos últimos importes del
+    // renglón; si quedara otro importe suelto en el concepto, la cadena de
+    // saldos de abajo confirma que se tomó el par correcto.
+    const montos = todos.length > 2 ? todos.slice(-2) : todos;
     // Sin los montos quedan "$" sueltos cuando el monto va en la misma
     // línea que el concepto (ej. "...REFERENCIA: 0240826 $0.80 $18,695.72").
-    const descripcion = textoSinIva
-      .replace(RE_MONTO, "")
+    let sinColumnas = textoSinIva;
+    // Del final hacia atrás: primero el saldo y luego el monto, así
+    // "$250.00 $1,250.00" no le quita el "250.00" al saldo.
+    for (const t of [...montos].reverse()) {
+      const idx = sinColumnas.lastIndexOf(t);
+      if (idx >= 0) sinColumnas = sinColumnas.slice(0, idx) + sinColumnas.slice(idx + t.length);
+    }
+    const descripcion = sinColumnas
       .replace(/\$(?=\s|$)/g, "")
+      .replace(/\u0000(\d+)\u0000/g, (_, n) => enConcepto[Number(n)])
       .replace(/\s+/g, " ")
       .trim();
 
