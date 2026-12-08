@@ -1738,6 +1738,11 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   pidió. Nadie más lo ve ni hay pantalla. Sembrado: el admin de LOMA (Mario).
   Apagar: `avisos_privados.activo = false`. Probado en rollback (Timoteo en
   Olinia → 1 aviso solo a Mario; secuencia de folio regresada a 212).
+  **Laura y Alma también (8-dic-2026, Mario: "activa notificaciones a Laura y
+  Alma cuando suban requisiciones")**: renglones en `avisos_privados` para
+  Laura Orta y Alma García (`alma.garcia@grupoloma.mx`), por SQL. Ojo: Alma no
+  tenía ningún dispositivo con notificaciones activadas (0 en
+  `push_subscripciones`); le llegan hasta que las active.
 - **Obras asignadas para roles básicos (5-oct-2026, Mario: "a los
   supervisores muéstrales únicamente sus proyectos asignados")**: operativo,
   administrativo, supervisor y directivo ven en `proyectos` y
