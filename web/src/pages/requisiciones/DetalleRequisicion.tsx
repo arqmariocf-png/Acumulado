@@ -8,7 +8,7 @@ import { BotonVerOc } from "./VerOrdenCompra";
 import { RecepcionOc } from "./RecepcionOc";
 import { ETIQUETA_CONDICION, type CondicionPago } from "../../lib/pagosOc";
 import { ETIQUETA_SEGUIMIENTO, avancePartidas, puedeMarcarEvento, seguimientoLinea, type EstadoSeguimiento, type EventoLinea, type ExtraLinea, type Seguimiento, type TipoEvento } from "../../lib/seguimientoLinea";
-import { requisicionEditable, type HorarioRequisiciones } from "../../lib/horarioRequisiciones";
+import { puedeAutorizarHorario, requisicionEditable, type HorarioRequisiciones } from "../../lib/horarioRequisiciones";
 import { SeguimientoLinea } from "./SeguimientoLinea";
 import { BotonImprimirRequisicion } from "./ImprimirRequisicion";
 import { TextoConEnlaces } from "../../components/TextoConEnlaces";
@@ -40,6 +40,10 @@ interface LineaDetalle {
 
 interface CancelacionRequisicion {
   estado: string;
+  fuera_de_horario: boolean | null;
+  horario_resuelto_por_nombre: string | null;
+  horario_resuelto_en: string | null;
+  horario_motivo: string | null;
   cancelada_en: string | null;
   cancelada_por_nombre: string | null;
   cancelada_motivo: string | null;
@@ -124,7 +128,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
         supabase.from("v_requisicion_ordenes").select("orden_compra_id, id_orden, proveedor, total, fecha_creacion, autorizada_en, condicion_pago, pagado, saldo").eq("requisicion_id", requisicionId).order("created_at", { ascending: false }),
         supabase.from("requisicion_linea_eventos").select("id, requisicion_linea_id, tipo, cantidad, nota, created_by, created_by_nombre, created_at").eq("requisicion_id", requisicionId).order("created_at"),
         supabase.from("v_requisicion_linea_entrega").select("requisicion_linea_id, comprado, oc_bodega, oc_obra").eq("requisicion_id", requisicionId),
-        supabase.from("requisiciones").select("estado, cancelada_en, cancelada_por_nombre, cancelada_motivo").eq("id", requisicionId).maybeSingle(),
+        supabase.from("requisiciones").select("estado, cancelada_en, cancelada_por_nombre, cancelada_motivo, fuera_de_horario, horario_resuelto_por_nombre, horario_resuelto_en, horario_motivo").eq("id", requisicionId).maybeSingle(),
       ]);
       const extraPorLinea = new Map<string, ExtraLinea>();
       ((entrega.data ?? []) as { requisicion_linea_id: string; comprado: number; oc_bodega: number; oc_obra: number }[]).forEach((x) =>
@@ -250,6 +254,26 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
     onError: (e: Error) => setAviso(e.message),
   });
 
+  // Fuera de horario: dirección autoriza o rechaza (8-dic-2026).
+  const autorizarHorario = useMutation({
+    mutationFn: async (autorizar: boolean) => {
+      let motivo: string | null = null;
+      if (!autorizar) {
+        motivo = pedirMotivo("¿Por qué no se autoriza? (le llega a quien la pidió)", (m) => window.prompt(m));
+        if (motivo === null) return null;
+      }
+      const { data: r, error: err } = await supabase.rpc("fn_requisicion_autorizar_horario", { p_requisicion_id: requisicionId, p_autorizar: autorizar, p_motivo: motivo });
+      if (err) throw err;
+      return r as string;
+    },
+    onSuccess: (r) => {
+      if (!r) return;
+      setAviso(r === "autorizada" ? "Requisición autorizada: ya pasa a compras." : "Requisición no autorizada: quedó cancelada y se le avisó a quien la pidió.");
+      refrescar();
+    },
+    onError: (e: Error) => setAviso(e.message),
+  });
+
   const reactivar = useMutation({
     mutationFn: async () => {
       if (!window.confirm("¿Reactivar esta requisición?")) return false;
@@ -275,6 +299,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
   const avanceTotal = avancePartidas(segs);
   const cuenta = (e: EstadoSeguimiento[]) => segs.filter((x) => e.includes(x.estado)).length;
   const reqCancelada = (data.requisicion?.estado ?? estado) === "cancelada";
+  const reqPorAutorizar = (data.requisicion?.estado ?? estado) === "por_autorizar";
 
   return (
     <div className="border-t border-slate-100 bg-slate-50 px-3 py-3">
@@ -288,6 +313,28 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
           </button>
         )}
       </div>
+      {reqPorAutorizar && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded border border-orange-300 bg-orange-50 px-3 py-2 text-xs text-orange-900">
+          <span className="font-semibold">Mandada fuera de horario: espera autorización de dirección.</span>
+          <span>Mientras tanto no se compra ni se surte.</span>
+          {!soloConsulta && puedeAutorizarHorario(perfil?.rol) && (
+            <span className="ml-auto flex gap-2">
+              <button type="button" onClick={() => autorizarHorario.mutate(true)} disabled={autorizarHorario.isPending} className="rounded bg-emerald-700 px-2.5 py-1 font-medium text-white disabled:opacity-50">
+                Autorizar
+              </button>
+              <button type="button" onClick={() => autorizarHorario.mutate(false)} disabled={autorizarHorario.isPending} className="rounded border border-red-300 px-2.5 py-1 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+                No autorizar
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+      {!reqPorAutorizar && data.requisicion?.fuera_de_horario && data.requisicion.horario_resuelto_por_nombre && !reqCancelada && (
+        <p className="mb-2 text-[11px] text-slate-500">
+          Mandada fuera de horario · autorizada por {data.requisicion.horario_resuelto_por_nombre}
+          {data.requisicion.horario_resuelto_en ? ` el ${new Date(data.requisicion.horario_resuelto_en).toLocaleDateString("es-MX")}` : ""}
+        </p>
+      )}
       {reqCancelada && (
         <div className="mb-2 flex flex-wrap items-center gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
           <span className="font-semibold">Requisición cancelada</span>
@@ -360,7 +407,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
                 linea={l}
                 avance={a}
                 falta={falta}
-                puedeComprar={puedeComprar}
+                puedeComprar={puedeComprar && !reqPorAutorizar}
                 puedeEditar={puedeEditar}
                 resuelto={resuelto}
                 editando={editando === l.id}
@@ -427,7 +474,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
         </form>
       )}
 
-      {aviso && <p className={`mt-2 text-xs ${aviso.startsWith("Orden") || aviso.startsWith("Surtido") || aviso.startsWith("Renglón") || aviso.startsWith("Partida") || aviso.startsWith("Requisición") || aviso.startsWith("Se canceló") ? "text-emerald-800" : "text-red-700"}`}>{aviso}</p>}
+      {aviso && <p className={`mt-2 text-xs ${aviso.startsWith("Orden") || aviso.startsWith("Surtido") || aviso.startsWith("Renglón") || aviso.startsWith("Partida") || aviso.startsWith("Requisición") || aviso.startsWith("Se canceló") || aviso.startsWith("Requisición autorizada") ? "text-emerald-800" : "text-red-700"}`}>{aviso}</p>}
 
       <div className="mt-3">
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Órdenes de compra de esta requisición</p>

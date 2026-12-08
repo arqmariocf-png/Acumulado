@@ -17,8 +17,9 @@ import { etiquetaCategoria, sugerirItems } from "../../lib/catalogoItems";
 import { useItemsCompra } from "../compras/useItemsCompra";
 import { descargarCsv } from "../../lib/descargarArchivo";
 import { esDeLaObra, obrasParaPedir, puedeConfirmarObra, textoConfirmarObra } from "../../lib/encargadosObra";
-import { horarioAbierto, horarioAplicaA, motivoCerrado } from "../../lib/horarioRequisiciones";
+import { horarioAbierto, horarioAplicaA, textoEstadoRequisicion } from "../../lib/horarioRequisiciones";
 import { AvisoHorario, HorarioRequisicionesPanel, useHorarioRequisiciones } from "./HorarioRequisiciones";
+import { puedeArchivarRequisicion, requisicionArchivable } from "../../lib/cancelarRequisicion";
 import { csvRequisiciones, csvRequisicionesRenglones, nombreExcelRequisiciones, type EntregaRenglonExcel, type RenglonExcel, type RequisicionExcel } from "../../lib/requisicionesExcel";
 
 /** Un renglón trae producto del catálogo o descripción libre (empresas sin
@@ -84,7 +85,7 @@ function useRequisiciones(empresaId: string, miId: string | undefined) {
       for (let desde = 0; ; desde += 1000) {
         let query = supabase
           .from("requisiciones")
-          .select("id, folio, fecha, estado, etapa, comentario, solicitado_por, solicitante_nombre, empresa_id, proyecto_id, created_at, empresas(codigo), proyectos(nombre, responsable_id, comprador_id)")
+          .select("id, folio, fecha, estado, etapa, comentario, solicitado_por, solicitante_nombre, empresa_id, proyecto_id, created_at, archivada_en, archivada_por_nombre, empresas(codigo), proyectos(nombre, responsable_id, comprador_id)")
           .order("created_at", { ascending: false })
           .range(desde, desde + 999);
         if (empresaId && miId) query = query.or(`empresa_id.eq.${empresaId},solicitado_por.eq.${miId}`);
@@ -116,10 +117,11 @@ const ESTADO_ESTILO: Record<string, string> = {
   en_revision: "bg-blue-100 text-blue-800",
   resuelta: "bg-emerald-100 text-emerald-800",
   cancelada: "bg-slate-100 text-slate-600",
+  por_autorizar: "bg-orange-100 text-orange-800",
 };
 
 export function MisRequisiciones() {
-  const { perfil, eligeEmpresa } = useAuth();
+  const { perfil, eligeEmpresa, soloConsulta } = useAuth();
   const queryClient = useQueryClient();
   const { data: proyectosVisibles } = useProyectosDisponibles(perfil?.rol, perfil?.id, perfil?.empresa_id);
   // Obras donde la persona es encargada adicional (18-nov-2026): las ve, pide
@@ -183,6 +185,7 @@ export function MisRequisiciones() {
   // surtir) o ?ver=pendientes (todo lo que no está completo en obra).
   const [ver, quitarVer] = useVer();
   const FILTROS: Record<string, { texto: string; f: (r: any) => boolean }> = {
+    por_autorizar: { texto: "requisiciones mandadas fuera de horario que esperan autorización", f: (r) => r.estado === "por_autorizar" },
     sin_resolver: { texto: "requisiciones con renglones sin resolver (por comprar o surtir)", f: (r) => r.estado !== "cancelada" && r.sin_resolver > 0 },
     pendientes: { texto: "requisiciones sin completar en obra", f: (r) => r.estado !== "cancelada" && r.etapa !== "recibida" },
     en_bodega: { texto: "requisiciones con material en bodega por llevar a obra", f: (r) => r.estado !== "cancelada" && (r.avance?.en_bodega ?? 0) > 0 },
@@ -200,9 +203,35 @@ export function MisRequisiciones() {
   // Desde el resumen de la obra (23-oct-2026): ?obra=<id> deja solo las de esa obra.
   const [paramsObra, setParamsObra] = useSearchParams();
   const obraFiltro = paramsObra.get("obra");
-  const conFiltro = filtro && todas ? todas.filter(filtro.f) : todas;
+  // Archivadas (8-dic-2026, Laura): las recibidas en obra o canceladas que se
+  // archivaron salen de la lista; "ver archivadas" muestra solo esas.
+  const [verArchivadas, setVerArchivadas] = useState(false);
+  const numArchivadas = (todas ?? []).filter((r: any) => r.archivada_en).length;
+  const vigentes = todas ? todas.filter((r: any) => (verArchivadas ? !!r.archivada_en : !r.archivada_en)) : todas;
+  const conFiltro = filtro && vigentes ? vigentes.filter(filtro.f) : vigentes;
   const deObra = obraFiltro && conFiltro ? conFiltro.filter((r: any) => r.proyecto_id === obraFiltro) : conFiltro;
   const requisiciones = soloMias && deObra && !obraFiltro ? deObra.filter((r: any) => r.solicitado_por === perfil?.id) : deObra;
+
+  const archiva = !soloConsulta && puedeArchivarRequisicion(perfil?.rol);
+  const porArchivar = archiva && !verArchivadas ? (requisiciones ?? []).filter((r: any) => requisicionArchivable(r)) : [];
+  const archivar = useMutation({
+    mutationFn: async (p: { ids?: string[]; uno?: string; archivar?: boolean }) => {
+      if (p.uno) {
+        const { error } = await supabase.rpc("fn_requisicion_archivar", { p_requisicion_id: p.uno, p_archivar: p.archivar ?? true });
+        if (error) throw error;
+        return 1;
+      }
+      let n = 0;
+      for (const id of p.ids ?? []) {
+        const { error } = await supabase.rpc("fn_requisicion_archivar", { p_requisicion_id: id, p_archivar: true });
+        if (error) throw error;
+        n += 1;
+      }
+      return n;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["requisiciones"] }),
+    onError: (e) => alert((e as Error).message),
+  });
 
   useEffect(() => {
     if (proyectosDisponibles?.length === 1) setProyectoId(proyectosDisponibles[0].id);
@@ -300,10 +329,6 @@ export function MisRequisiciones() {
   async function onEnviar() {
     const filas = filaPendiente ? [...carrito, filaPendiente] : carrito;
     if (!proyectoId || filas.length === 0) return;
-    if (horarioCerrado && !esHerramienta) {
-      setError(motivoCerrado(horario));
-      return;
-    }
     setEnviando(true);
     setError(null);
     setMensaje(null);
@@ -355,7 +380,11 @@ export function MisRequisiciones() {
       const { error: errLineas } = await supabase.from("requisicion_lineas").insert(lineas);
       if (errLineas) throw errLineas;
 
-      setMensaje(`Requisición enviada con ${filas.length} línea(s).`);
+      setMensaje(
+        horarioCerrado
+          ? `Requisición enviada fuera de horario con ${filas.length} línea(s): queda por autorizar y ya le llegó el aviso a dirección. Cuando la autoricen pasa a compras.`
+          : `Requisición enviada con ${filas.length} línea(s).`,
+      );
       setCarrito([]);
       setLibreDescripcion("");
       setLibreCantidad("1");
@@ -557,10 +586,10 @@ export function MisRequisiciones() {
 
               <button
                 onClick={onEnviar}
-                disabled={enviando || (carrito.length === 0 && !filaPendiente) || (horarioCerrado && !esHerramienta)}
+                disabled={enviando || (carrito.length === 0 && !filaPendiente)}
                 className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               >
-                {enviando ? "Enviando…" : `${esHerramienta ? "Pedir herramienta al almacén" : "Enviar requisición"} (${carrito.length + (filaPendiente ? 1 : 0)} línea(s))`}
+                {enviando ? "Enviando…" : `${esHerramienta ? "Pedir herramienta al almacén" : horarioCerrado ? "Enviar para autorización (fuera de horario)" : "Enviar requisición"} (${carrito.length + (filaPendiente ? 1 : 0)} línea(s))`}
               </button>
             </>
           )}
@@ -600,6 +629,24 @@ export function MisRequisiciones() {
           </>
         )}
       </label>
+      <div className="mb-2 flex flex-wrap items-center gap-3 text-xs">
+        <label className="flex items-center gap-1 text-slate-600">
+          <input type="checkbox" checked={verArchivadas} onChange={(e) => setVerArchivadas(e.target.checked)} /> ver archivadas ({numArchivadas})
+        </label>
+        {porArchivar.length > 0 && (
+          <button
+            type="button"
+            disabled={archivar.isPending}
+            onClick={() => {
+              if (confirm(`¿Archivar ${porArchivar.length} requisición(es) ya recibidas en obra o canceladas? Salen de la lista; se ven con "ver archivadas".`)) archivar.mutate({ ids: porArchivar.map((r: any) => r.id) });
+            }}
+            className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            title="Las recibidas en obra o canceladas de esta lista"
+          >
+            {archivar.isPending ? "Archivando…" : `Archivar completadas (${porArchivar.length})`}
+          </button>
+        )}
+      </div>
       {filtro && <AvisoFiltro texto={filtro.texto} total={requisiciones?.length} onQuitar={quitarVer} />}
       {obraFiltro && (
         <AvisoFiltro
@@ -633,12 +680,27 @@ export function MisRequisiciones() {
                     <td className="px-3 py-2">{r.proyectos?.nombre}</td>
                     <td className="px-3 py-2">{r.solicitante_nombre ?? "—"}</td>
                     <td className="px-3 py-2">
-                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ESTADO_ESTILO[r.estado] ?? ""}`}>{r.estado}</span>
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ESTADO_ESTILO[r.estado] ?? ""}`}>{textoEstadoRequisicion(r.estado)}</span>
+                      {r.archivada_en && (
+                        <span className="mt-0.5 block text-[10px] text-slate-400" title={r.archivada_por_nombre ? `Archivó ${r.archivada_por_nombre}` : undefined}>
+                          archivada {String(r.archivada_en).slice(0, 10)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2">
                       <CeldaEtapa r={r} encargos={encargos} />
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
+                      {archiva && (r.archivada_en || requisicionArchivable(r)) && (
+                        <button
+                          type="button"
+                          disabled={archivar.isPending}
+                          onClick={() => archivar.mutate({ uno: r.id, archivar: !r.archivada_en })}
+                          className="mr-1 rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          {r.archivada_en ? "Desarchivar" : "Archivar"}
+                        </button>
+                      )}
                       <BotonImprimirRequisicion requisicionId={r.id} modo="requisicion" etiqueta="PDF" className="mr-1 rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50" />
                       <button type="button" onClick={() => setAbierta(abierta === r.id ? null : r.id)} className={`rounded px-2.5 py-1 text-xs font-medium ${abierta === r.id ? "bg-slate-900 text-white" : "border border-slate-300 text-slate-700 hover:bg-slate-100"}`}>
                         {abierta === r.id ? "Cerrar" : puedeComprarAqui ? "Abrir / comprar" : "Abrir"}
@@ -786,7 +848,7 @@ function CeldaEtapa({ r, encargos }: { r: any; encargos: Set<string> }) {
   const clase = CLASE_ETAPA[s.color];
   // De "en bodega" en adelante la etapa la ponen las partidas (recibí en
   // bodega, enviar a obra, recibido en obra), no un botón (5-oct-2026).
-  const sigEtapa = cancelada ? null : siguienteEtapa(etapa);
+  const sigEtapa = cancelada || r.estado === "por_autorizar" ? null : siguienteEtapa(etapa);
   const sig = sigEtapa && ["en_bodega", "en_transito", "recibida"].includes(sigEtapa) ? null : sigEtapa;
   const esDelProyecto = !!perfil && (perfil.id === r.solicitado_por || esDeLaObra(perfil, r.proyectos ? { ...r.proyectos, id: r.proyecto_id } : null, encargos));
   const puede = !!perfil && !!sig && puedeMarcarEtapa(perfil.rol, sig, esDelProyecto);

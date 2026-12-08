@@ -48,3 +48,14 @@ export function pedirMotivo(pregunta: string, preguntar: (msg: string) => string
   if (!motivo) throw new Error("Escribe por qué se cancela.");
   return motivo;
 }
+
+// Archivar (8-dic-2026, Laura: "podemos archivar las que ya estén
+// completadas"): las recibidas en obra o canceladas salen de la lista; se ven
+// con "ver archivadas" y se pueden regresar. Archivan los mismos que reactivan.
+export const puedeArchivarRequisicion = puedeReactivarRequisicion;
+
+/** Se archiva lo que ya terminó: recibida en obra o cancelada. */
+export function requisicionArchivable(r: { estado: string; etapa: string | null; archivada_en?: string | null }): boolean {
+  if (r.archivada_en) return false;
+  return r.estado === "cancelada" || (r.etapa === "recibida" && r.estado !== "por_autorizar");
+}

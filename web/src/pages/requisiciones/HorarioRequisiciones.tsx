@@ -40,7 +40,7 @@ export function AvisoHorario({ horario, aplica }: { horario: HorarioRequisicione
   return (
     <p className={`mb-2 rounded px-3 py-1.5 text-xs ${abierto || !aplica ? "border border-slate-200 bg-slate-50 text-slate-600" : "border border-amber-300 bg-amber-50 text-amber-800"}`}>
       Las requisiciones se reciben <span className="font-medium">{textoHorario(horario)}</span> (hora de México)
-      {aplica && !abierto ? ". Ahora está cerrado: no se pueden mandar ni editar requisiciones hasta el siguiente horario." : "."}
+      {aplica && !abierto ? ". Ahora está cerrado: lo que mandes queda por autorizar y le llega aviso a dirección; si es urgente, avísale." : "."}
       {horario.nota ? ` ${horario.nota}` : ""}
       {aplica && " Las de días anteriores ya no se editan."}
     </p>
