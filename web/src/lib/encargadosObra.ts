@@ -37,7 +37,7 @@ export function puedeConfirmarObra(
   encargos: Set<string> | string[],
 ): boolean {
   if (!perfil) return false;
-  if (req.estado === "cancelada" || req.etapa === "recibida") return false;
+  if (req.estado === "cancelada" || req.estado === "por_autorizar" || req.etapa === "recibida") return false;
   if (["admin", "corporativo", "empresa", "direccion"].includes(perfil.rol)) return true;
   if (req.solicitado_por === perfil.id) return true;
   const obra: ObraMin | null = req.proyectos ? { ...req.proyectos, id: req.proyectos.id ?? req.proyecto_id ?? "" } : req.proyecto_id ? { id: req.proyecto_id } : null;

@@ -1658,6 +1658,52 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   rollback: Brenda (supervisora encargada de Olinia) bloqueada con el horario
   cerrado y pasa abierto; Fernanda tiene 17 enviadas de días anteriores y 0
   editables. Las de herramienta (SH-) no llevan horario.
+- **Requisiciones fuera de horario con autorización (8-dic-2026, Mario: "me
+  puedes activar requisiciones fuera de tiempo con autorización")**
+  (`20261208100000`, aplicada como `requisiciones_fuera_de_horario`; prueba en
+  `supabase/tests/requisiciones_horario.sql`): `requisiciones_horario_guard` ya
+  no rechaza: fuera del horario la requisición nace `estado = 'por_autorizar'`
+  (nuevo en el check) con `fuera_de_horario = true`; constraint trigger diferido
+  `requisiciones_aviso_fuera_horario` manda push a dirección
+  (`fn_direccion_de`) "Requisición fuera de horario #N · EMP: por autorizar" →
+  `/requisiciones?abrir=<id>`. `fn_requisicion_autorizar_horario(req, bool,
+  motivo)` (admin, corporativo, dirección y empresa en su alcance —
+  `fn_requisicion_puede_autorizar_horario`—; nadie autoriza la suya salvo
+  admin/corporativo/dirección): autorizar → 'enviada' (sigue el flujo); no
+  autorizar (motivo obligatorio) → 'cancelada' con `cancelada_motivo`; push a
+  quien la pidió; `requisiciones.horario_resuelto_por/_por_nombre/_en/
+  _motivo`. Mientras está por autorizar: quien la pidió sigue agregando
+  renglones ese día (`auth_requisiciones_editables` y
+  `fn_requisicion_editable_por_solicitante` aceptan 'por_autorizar' sin
+  horario), y triggers `necesidades_compra/_entrega_no_por_autorizar` impiden
+  comprar o surtir. App: botón "Enviar para autorización (fuera de horario)",
+  etiqueta naranja "por autorizar (fuera de horario)", `?ver=por_autorizar`,
+  banda naranja con Autorizar / No autorizar en el detalle, sin Comprar ni
+  "marcar autorizada" (`puedeAutorizarHorario`, `textoEstadoRequisicion` en
+  `lib/horarioRequisiciones.ts`, con pruebas). Probado en producción en
+  rollback: Jonathan (horario cerrado) → por_autorizar, no se autoriza solo,
+  Alma no compra, Laura autoriza → enviada; aviso a Laura encolado; folios
+  regresados a 225.
+- **Cancelar lo que se quedó en bodega y archivar completadas (8-dic-2026,
+  Laura: "req 11 cortador anular, req 17 botes vacíos, req 62 apagador de
+  escalera… cancelar; y podemos archivar las que ya estén completadas")**
+  (`20261208110000`, aplicada como `requisiciones_archivar_y_cancelar_bodega`):
+  las tres partidas tenían material registrado en bodega y nada en obra, así
+  que `fn_requisicion_linea_cancelar` decía "ya está completa". Ahora, para
+  admin/corporativo/dirección/empresa, si la partida sale `sin_pendiente`
+  llama `fn_requisicion_linea_cancelar_bodega` (revocada): cancela lo que no
+  llegó a obra ni va en camino (completa si es 0, recorte si no) y anota en la
+  bitácora que lo de bodega se queda en bodega. Las tres se cancelaron a nombre
+  de Laura y #11, #17 y #62 quedaron recibidas. **Archivar**:
+  `requisiciones.archivada_en/_por/_por_nombre`; `fn_requisicion_archivar(req,
+  bool)` (solo recibidas en obra o canceladas; desarchivar siempre) y
+  `fn_requisiciones_archivar_completas(empresa|null)`; quién =
+  `fn_requisicion_puede_archivar` (admin, corporativo, dirección y empresa en su
+  alcance). La lista de `/requisiciones` esconde las archivadas, casilla "ver
+  archivadas (N)", botón "Archivar completadas (N)" y Archivar/Desarchivar por
+  renglón (`puedeArchivarRequisicion`, `requisicionArchivable` en
+  `lib/cancelarRequisicion.ts`, con pruebas). Primera corrida a nombre de Laura:
+  115 archivadas (107 recibidas + 8 canceladas).
 - **Cancelar requisiciones completas y por partida (8-dic-2026, Laura:
   "puedes agregarme un botón para cancelar requerimientos completos y por
   partida")** (`20261208090000`, aplicada como `cancelar_requisiciones_1_columnas`

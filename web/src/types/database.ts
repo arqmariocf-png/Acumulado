@@ -559,7 +559,7 @@ export interface AvanceEmbarqueOv {
 // El "catálogo de conceptos" reutiliza public.productos del módulo de Inventario -- ver Producto en
 // este mismo archivo.
 
-export type EstadoRequisicion = "enviada" | "en_revision" | "resuelta" | "cancelada";
+export type EstadoRequisicion = "enviada" | "en_revision" | "resuelta" | "cancelada" | "por_autorizar";
 export type EstadoNecesidadCompra = "pendiente" | "vinculada" | "cancelada";
 export type EstadoNecesidadEntrega = "pendiente" | "entregada" | "cancelada";
 

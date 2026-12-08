@@ -1,5 +1,6 @@
 -- Prueba de 20261118110000_requisiciones_horario_y_candado.sql: fuera del
--- horario un supervisor no manda requisiciones (dirección sí); quien pidió
+-- horario la requisición de un supervisor queda por autorizar y dirección la
+-- autoriza (8-dic-2026); quien pidió
 -- edita solo el mismo día; una de días anteriores queda cerrada; admin y
 -- corporativo siguen editando.
 
@@ -56,16 +57,23 @@ update public.requisiciones_horario set hora_desde = '00:00', hora_hasta = '00:0
   where grupo_id = (select id from public.grupos where codigo = 'LOMA');
 set role authenticated;
 select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-0000-0000-000000000001', false);
+insert into public.requisiciones (id, proyecto_id, empresa_id, solicitado_por) values
+  ('eeeeeeee-2222-0000-0000-000000000003', 'eeeeeeee-1111-0000-0000-000000000001',
+   (select id from public.empresas where codigo = 'CSC'), 'eeeeeeee-0000-0000-0000-000000000001');
+insert into public.requisicion_lineas (requisicion_id, descripcion, cantidad_solicitada, unidad_medida) values
+  ('eeeeeeee-2222-0000-0000-000000000003', 'Varilla urgente', 5, 'pza');
 do $$
 begin
+  if (select estado from public.requisiciones where id = 'eeeeeeee-2222-0000-0000-000000000003') <> 'por_autorizar' then
+    raise exception 'FALLA: fuera de horario debió quedar por autorizar';
+  end if;
   begin
-    insert into public.requisiciones (proyecto_id, empresa_id, solicitado_por) values
-      ('eeeeeeee-1111-0000-0000-000000000001', (select id from public.empresas where codigo = 'CSC'), 'eeeeeeee-0000-0000-0000-000000000001');
-    raise exception 'FALLA: mandó fuera de horario';
+    perform public.fn_requisicion_autorizar_horario('eeeeeeee-2222-0000-0000-000000000003', true, null);
+    raise exception 'FALLA: el supervisor autorizó su propia requisición';
   exception when others then
     if sqlerrm like 'FALLA%' then raise; end if;
-    raise notice 'OK: fuera de horario no manda (%)', sqlerrm;
   end;
+  raise notice 'OK: fuera de horario se manda por autorizar, con renglones, y el supervisor no la autoriza';
 end $$;
 update public.requisiciones set comentario = 'editada cerrado' where id = 'eeeeeeee-2222-0000-0000-000000000001';
 do $$
@@ -85,6 +93,15 @@ begin
     raise exception 'FALLA: el horario no debe aplicar a dirección ni almacén';
   end if;
   raise notice 'OK: corporativo manda fuera de horario; dirección y almacén no se sujetan';
+end $$;
+select set_config('request.jwt.claim.sub', 'eeeeeeee-0000-0000-0000-000000000002', false);
+do $$
+begin
+  perform public.fn_requisicion_autorizar_horario('eeeeeeee-2222-0000-0000-000000000003', true, null);
+  if (select estado from public.requisiciones where id = 'eeeeeeee-2222-0000-0000-000000000003') <> 'enviada' then
+    raise exception 'FALLA: dirección autorizó y no pasó a enviada';
+  end if;
+  raise notice 'OK: dirección autoriza la de fuera de horario';
 end $$;
 
 reset role;

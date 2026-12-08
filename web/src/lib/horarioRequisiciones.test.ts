@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HORARIO_POR_DEFECTO, horarioAbierto, horarioAplicaA, momentoMx, motivoCerrado, requisicionEditable, revisarHorario, textoHorario } from "./horarioRequisiciones.ts";
+import { HORARIO_POR_DEFECTO, horarioAbierto, horarioAplicaA, momentoMx, motivoCerrado, puedeAutorizarHorario, requisicionEditable, revisarHorario, textoEstadoRequisicion, textoHorario } from "./horarioRequisiciones.ts";
 
 // 18-nov-2026 es miércoles. 15:00Z = 09:00 MX; 00:30Z del 19 = 18:30 MX del 18.
 const mieAm = new Date("2026-11-18T15:00:00Z");
@@ -53,4 +53,15 @@ test("revisarHorario", () => {
   assert.equal(revisarHorario(HORARIO_POR_DEFECTO), null);
   assert.equal(revisarHorario({ ...HORARIO_POR_DEFECTO, dias_semana: [] }), "Elige al menos un día.");
   assert.equal(revisarHorario({ ...HORARIO_POR_DEFECTO, hora_hasta: "07:00" }), "La hora de cierre debe ser después de la de apertura.");
+});
+
+test("fuera de horario: la por autorizar se sigue editando ese día y la autoriza dirección", () => {
+  const yo = { id: "yo", rol: "supervisor" };
+  const req = { solicitado_por: "yo", estado: "por_autorizar", etapa: "solicitada", created_at: "2026-11-19T04:00:00Z" };
+  assert.equal(requisicionEditable(yo, req, HORARIO_POR_DEFECTO, new Date("2026-11-19T04:30:00Z")), true);
+  assert.equal(requisicionEditable(yo, { ...req, estado: "enviada" }, HORARIO_POR_DEFECTO, new Date("2026-11-19T04:30:00Z")), false);
+  assert.equal(puedeAutorizarHorario("direccion"), true);
+  assert.equal(puedeAutorizarHorario("almacen"), false);
+  assert.equal(textoEstadoRequisicion("por_autorizar"), "por autorizar (fuera de horario)");
+  assert.equal(textoEstadoRequisicion("enviada"), "enviada");
 });

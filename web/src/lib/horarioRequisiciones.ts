@@ -61,10 +61,25 @@ export function requisicionEditable(
 ): boolean {
   if (!perfil) return false;
   if (perfil.rol === "admin" || perfil.rol === "corporativo") return true;
-  if (req.solicitado_por !== perfil.id || req.estado !== "enviada" || (req.etapa ?? "solicitada") !== "solicitada") return false;
+  const porAutorizar = req.estado === "por_autorizar";
+  if (req.solicitado_por !== perfil.id || !(req.estado === "enviada" || porAutorizar) || (req.etapa ?? "solicitada") !== "solicitada") return false;
   if (!req.created_at) return false;
   if (momentoMx(new Date(req.created_at)).fecha !== momentoMx(ahora).fecha) return false;
-  return horarioAbierto(h, ahora);
+  // La que se mandó fuera de horario y espera autorización se sigue editando ese día.
+  return porAutorizar || horarioAbierto(h, ahora);
+}
+
+/** Fuera de horario la requisición sí se manda, pero queda por autorizar
+ * (8-dic-2026, Mario: "activar requisiciones fuera de tiempo con
+ * autorización"). Autorizan admin, corporativo, dirección y empresa
+ * (fn_requisicion_puede_autorizar_horario; la base revisa el alcance). */
+export function puedeAutorizarHorario(rol: string | null | undefined): boolean {
+  return ["admin", "corporativo", "direccion", "empresa"].includes(rol ?? "");
+}
+
+/** Etiqueta del estado de una requisición para pantalla. */
+export function textoEstadoRequisicion(estado: string): string {
+  return estado === "por_autorizar" ? "por autorizar (fuera de horario)" : estado;
 }
 
 /** Qué decir cuando no se puede mandar o editar. */
