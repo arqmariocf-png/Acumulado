@@ -74,7 +74,8 @@ export function resumenFusionObras(destino: ObraFusion, origenes: ObraFusion[]):
     `${total("oc")} OC/OS por nombre, ${total("ov")} OV, ${total("requisiciones")} requisiciones, y tableros, planos, ` +
     `precios unitarios, presupuesto, contrato y todo lo demás que cuelga de la obra. ` +
     `El nombre viejo queda como alias (lo que llegue del backoffice con ese nombre cuenta para la que se conserva) ` +
-    `y la obra vieja queda inactiva. Se puede deshacer desde el historial.`
+    `y la obra vieja queda inactiva. Se puede deshacer desde el historial.` +
+    avisoOtraEmpresa(destino, origenes)
   );
 }
 
@@ -83,8 +84,29 @@ export function revisarFusionObras(destino: ObraFusion | undefined, origenes: Ob
   if (!destino) return "Elige la obra que se conserva.";
   if (origenes.length === 0) return "Marca al menos una obra que sea la misma.";
   if (origenes.some((o) => o.id === destino.id)) return "La obra que se conserva no puede fusionarse consigo misma.";
-  const otra = origenes.find((o) => o.empresa_id !== destino.empresa_id);
-  if (otra) return `"${otra.nombre}" es de ${otra.empresa}; solo se fusionan obras de la misma empresa (${destino.empresa}).`;
   if (origenes.length > 20) return "Máximo 20 obras por fusión.";
   return null;
+}
+
+/** Obras de otra empresa: lo que se mueve conserva su empresa y el gasto de la
+ * obra solo cuenta las OC/OS de la empresa que contrata (la que se conserva). */
+export function avisoOtraEmpresa(destino: ObraFusion, origenes: ObraFusion[]): string {
+  const otras = origenes.filter((o) => o.empresa_id !== destino.empresa_id);
+  if (!otras.length) return "";
+  const conOc = otras.filter((o) => o.oc > 0);
+  return (
+    `\n\nOjo: ${otras.map((o) => `"${o.nombre}" (${o.empresa})`).join(", ")} ${otras.length === 1 ? "es" : "son"} de otra empresa. ` +
+    `Sus requisiciones y demás pasan a la obra de ${destino.empresa} pero conservan su empresa` +
+    (conOc.length
+      ? `, y sus ${conOc.reduce((s, o) => s + o.oc, 0)} OC/OS no cuentan en el gasto de la obra (solo cuentan las de ${destino.empresa}, la empresa que contrata).`
+      : ".")
+  );
+}
+
+/** Para la fusión a mano: la que se conserva y las marcadas siempre arriba, luego lo que coincide con la búsqueda. */
+export function listaFusionMano(obras: ObraFusion[], texto: string, fijas: string[], max = 60): ObraFusion[] {
+  const porId = new Map(obras.map((o) => [o.id, o]));
+  const arriba = fijas.map((id) => porId.get(id)).filter((o): o is ObraFusion => !!o);
+  const ya = new Set(arriba.map((o) => o.id));
+  return [...arriba, ...filtrarObrasFusion(obras, texto).filter((o) => !ya.has(o.id)).slice(0, max)];
 }

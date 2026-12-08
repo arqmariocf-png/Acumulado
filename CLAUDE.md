@@ -3286,6 +3286,26 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   `permisos_modulo`; dado por SQL a Laura Orta). Probado en producción en
   rollback como Laura: dos de nombre distinto (OC 169 + 56 = 225 por alias, 13
   OV movidas, deshacer regresa todo) y Alma bloqueada.
+- **Catálogo con Excel y fusión entre empresas (8-dic-2026, Laura: "en
+  catálogo y avance necesito un botón de eliminar o editar conceptos y subir el
+  Excel para que se importe todo de jalón"; "no me deja fusionar las últimas
+  dos y son lo mismo")**: (1) En la ficha del contrato › Catálogo y avance
+  (`FisicoFinanciero.tsx` `Catalogo`, también en `/obras/*`) cada concepto trae
+  **editar** (clave, concepto, unidad, cantidad, P.U. y ejecutado en línea) y
+  **borrar**, más "Borrar todo el catálogo"; **Subir el Excel del catálogo**
+  lee con SheetJS la hoja con más conceptos, busca el renglón de encabezados
+  (concepto/descripción, cantidad, P.U.; clave, unidad y cantidad ejecutada
+  opcionales) o el orden de siempre, salta títulos y subtotales, muestra vista
+  previa e importa (agregar al final o "reemplazar los actuales")
+  (`lib/catalogoObraExcel.ts`, con pruebas). La RLS ya dejaba a dirección y
+  empresa editar y borrar. (2) `fn_proyectos_fusionar` ya fusiona obras de
+  **distinta empresa** de la misma organización (`20261208120000`, aplicada
+  como `fusion_obras_entre_empresas`): lo que se mueve conserva su empresa y el
+  gasto de la obra sigue contando solo las OC/OS de la empresa que contrata (la
+  que se conserva); la confirmación lo avisa (`avisoOtraEmpresa`). En la fusión
+  a mano la que se conserva y las marcadas quedan fijas arriba aunque cambie la
+  búsqueda (`listaFusionMano`). Probado como Laura en rollback: "Refuerzo
+  estructural AUDI" (MCF) → "Structural Reinforcement in TPB-A60" (ERG).
 - **CFE (7-dic-2026, Mario mandó la tabla)**: IA-OS-0065, IA-OC-0097/0100/0101/
   0220/0221 e IA-OS-0242 (CSC, fuente acumulado) pasaron de "BBVA Puebla" a
   "CFE" por SQL; la IA-OC-1117 ya era de CFE.

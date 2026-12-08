@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import { CifraOrigen } from "../../components/Origen";
 import { descargarCsv } from "../../lib/descargarArchivo";
 import { leerPresupuestoPegado } from "../../lib/costeoObra";
+import { conceptosDesdeLibro, importeCatalogo, numeroCelda, revisarConcepto, type ConceptoCatalogo } from "../../lib/catalogoObraExcel";
 import { SEMAFOROS, type ObraAvance, type PresupuestoObra, type RealMes } from "../../lib/avanceFinanciero";
 import {
   SEMAFOROS_COBRO,
@@ -783,6 +784,12 @@ function Catalogo({ contrato, puede }: { contrato: ContratoObra; puede: boolean 
   const refrescar = useRefrescar();
   const [pegado, setPegado] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [editando, setEditando] = useState<string | null>(null);
+  const [forma, setForma] = useState({ clave: "", concepto: "", unidad: "", cantidad: "", precio_unitario: "", cantidad_ejecutada: "" });
+  const [excel, setExcel] = useState<{ archivo: string; hoja: string; conceptos: ConceptoCatalogo[] } | null>(null);
+  const [leyendo, setLeyendo] = useState(false);
+  const [reemplazar, setReemplazar] = useState(false);
   const conceptos = useQuery({
     queryKey: ["fisico-financiero", "catalogo", contrato.id],
     queryFn: async () => {
@@ -795,42 +802,144 @@ function Catalogo({ contrato, puede }: { contrato: ContratoObra; puede: boolean 
       return (data ?? []).map((c) => ({ ...c, cantidad: Number(c.cantidad) || 0, precio_unitario: Number(c.precio_unitario) || 0, cantidad_ejecutada: Number(c.cantidad_ejecutada) || 0 })) as Concepto[];
     },
   });
+  const listo = (msg: string | null) => {
+    setError(null);
+    setAviso(msg);
+    refrescar();
+  };
+  const fallo = (e: unknown) => {
+    setAviso(null);
+    setError((e as Error).message);
+  };
   const ejecutar = useMutation({
     mutationFn: async ({ id, cantidad }: { id: string; cantidad: number }) => {
       const { error: e } = await supabase.from("proyecto_presupuesto_cliente").update({ cantidad_ejecutada: cantidad }).eq("id", id);
       if (e) throw e;
     },
-    onSuccess: () => {
-      setError(null);
-      refrescar();
-    },
-    onError: (e) => setError((e as Error).message),
+    onSuccess: () => listo(null),
+    onError: fallo,
   });
-  const agregar = useMutation({
-    mutationFn: async () => {
-      const leidas = leerPresupuestoPegado(pegado);
-      if (!leidas.length) throw new Error("No encontré renglones. Pega desde Excel: clave, concepto, unidad, cantidad, P.U. (o sin clave).");
-      const base = Math.max(0, ...(conceptos.data ?? []).map((c) => c.orden));
-      const { error: e } = await supabase.from("proyecto_presupuesto_cliente").insert(leidas.map((p, i) => ({ ...p, orden: base + i + 1, proyecto_id: contrato.id })));
+  const guardar = useMutation({
+    mutationFn: async (id: string) => {
+      const falta = revisarConcepto(forma);
+      if (falta) throw new Error(falta);
+      const cambios: Record<string, unknown> = {
+        clave: forma.clave.trim() || null,
+        concepto: forma.concepto.trim(),
+        unidad: forma.unidad.trim() || null,
+        cantidad: numeroCelda(forma.cantidad),
+        precio_unitario: numeroCelda(forma.precio_unitario),
+      };
+      const antes = (conceptos.data ?? []).find((c) => c.id === id);
+      const ejec = forma.cantidad_ejecutada.trim() === "" ? 0 : numeroCelda(forma.cantidad_ejecutada);
+      if (antes && ejec !== antes.cantidad_ejecutada) cambios.cantidad_ejecutada = ejec;
+      const { error: e } = await supabase.from("proyecto_presupuesto_cliente").update(cambios).eq("id", id);
       if (e) throw e;
     },
     onSuccess: () => {
-      setPegado("");
-      setError(null);
-      refrescar();
+      setEditando(null);
+      listo("Concepto guardado.");
     },
-    onError: (e) => setError((e as Error).message),
+    onError: fallo,
   });
+  const borrar = useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (let i = 0; i < ids.length; i += 200) {
+        const { error: e } = await supabase.from("proyecto_presupuesto_cliente").delete().in("id", ids.slice(i, i + 200));
+        if (e) throw e;
+      }
+      return ids.length;
+    },
+    onSuccess: (n) => listo(n === 1 ? "Concepto borrado." : `${n} conceptos borrados.`),
+    onError: fallo,
+  });
+  const insertar = async (filas: ConceptoCatalogo[], desdeOrden: number) => {
+    for (let i = 0; i < filas.length; i += 500) {
+      const { error: e } = await supabase
+        .from("proyecto_presupuesto_cliente")
+        .insert(filas.slice(i, i + 500).map((p, j) => ({ ...p, orden: desdeOrden + i + j + 1, proyecto_id: contrato.id })));
+      if (e) throw e;
+    }
+  };
+  const agregar = useMutation({
+    mutationFn: async () => {
+      const leidas = leerPresupuestoPegado(pegado).map(({ clave, concepto, unidad, cantidad, precio_unitario }) => ({ clave, concepto, unidad, cantidad, precio_unitario }));
+      if (!leidas.length) throw new Error("No encontré renglones. Pega desde Excel: clave, concepto, unidad, cantidad, P.U. (o sin clave).");
+      await insertar(leidas, Math.max(0, ...(conceptos.data ?? []).map((c) => c.orden)));
+      return leidas.length;
+    },
+    onSuccess: (n) => {
+      setPegado("");
+      listo(`${n} conceptos agregados.`);
+    },
+    onError: fallo,
+  });
+  const importar = useMutation({
+    mutationFn: async () => {
+      if (!excel) throw new Error("Elige el Excel.");
+      const actuales = conceptos.data ?? [];
+      if (reemplazar && actuales.length) {
+        const ids = actuales.map((c) => c.id);
+        for (let i = 0; i < ids.length; i += 200) {
+          const { error: e } = await supabase.from("proyecto_presupuesto_cliente").delete().in("id", ids.slice(i, i + 200));
+          if (e) throw e;
+        }
+      }
+      await insertar(excel.conceptos, reemplazar ? 0 : Math.max(0, ...actuales.map((c) => c.orden)));
+      return excel.conceptos.length;
+    },
+    onSuccess: (n) => {
+      setExcel(null);
+      setReemplazar(false);
+      listo(`${n} conceptos importados del Excel.`);
+    },
+    onError: fallo,
+  });
+  async function leerExcel(f: File | undefined) {
+    setExcel(null);
+    setError(null);
+    setAviso(null);
+    if (!f) return;
+    setLeyendo(true);
+    try {
+      const XLSX = await import("xlsx");
+      const libro = XLSX.read(new Uint8Array(await f.arrayBuffer()), { type: "array", cellFormula: false, cellHTML: false, cellText: false, dense: true });
+      const hojas = libro.SheetNames.map((nombre) => ({
+        nombre,
+        filas: XLSX.utils.sheet_to_json<unknown[]>(libro.Sheets[nombre], { header: 1, raw: true, defval: null, blankrows: false }),
+      }));
+      const r = conceptosDesdeLibro(hojas);
+      if (!r) throw new Error("No encontré conceptos en el Excel. Necesita columnas de concepto (o descripción), cantidad y P.U.; clave y unidad son opcionales.");
+      setExcel({ archivo: f.name, hoja: r.hoja, conceptos: r.conceptos });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLeyendo(false);
+    }
+  }
+  function editar(c: Concepto) {
+    setEditando(c.id);
+    setForma({
+      clave: c.clave ?? "",
+      concepto: c.concepto,
+      unidad: c.unidad ?? "",
+      cantidad: String(c.cantidad),
+      precio_unitario: String(c.precio_unitario),
+      cantidad_ejecutada: c.cantidad_ejecutada ? String(c.cantidad_ejecutada) : "",
+    });
+  }
   const lista = conceptos.data ?? [];
   const importe = lista.reduce((s, c) => s + c.cantidad * c.precio_unitario, 0);
   const ejecutado = lista.reduce((s, c) => s + Math.min(c.cantidad_ejecutada, c.cantidad) * c.precio_unitario, 0);
+  const ocupado = guardar.isPending || borrar.isPending || importar.isPending || agregar.isPending;
+  const chico = "w-full rounded border border-slate-300 px-1 py-0.5 text-sm";
   return (
     <div>
       <p className="mb-2 text-xs text-slate-500">
         El avance físico de la obra = lo ejecutado de cada concepto × su P.U. entre el importe del catálogo ({dinero(importe)}): {importe > 0 ? pct(Math.round((ejecutado / importe) * 1000) / 10) : "—"}.
         Captura la cantidad ejecutada acumulada de cada concepto.
       </p>
-      <div className="max-h-96 overflow-y-auto">
+      <div className="max-h-[28rem] overflow-y-auto">
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-white text-xs text-slate-500">
             <tr className="border-b border-slate-200 text-left">
@@ -842,38 +951,71 @@ function Catalogo({ contrato, puede }: { contrato: ContratoObra; puede: boolean 
               <th className="text-right">Importe</th>
               <th className="text-right">Ejecutado</th>
               <th className="text-right">%</th>
+              {puede && <th />}
             </tr>
           </thead>
           <tbody>
-            {lista.map((c) => (
-              <tr key={c.id} className="border-b border-slate-100">
-                <td className="py-1 text-xs">{c.clave ?? ""}</td>
-                <td className="max-w-[280px]">{c.concepto}</td>
-                <td className="text-xs">{c.unidad ?? ""}</td>
-                <td className="text-right tabular-nums">{c.cantidad.toLocaleString("es-MX")}</td>
-                <td className="text-right tabular-nums">{dinero(c.precio_unitario)}</td>
-                <td className="text-right tabular-nums">{dinero(c.cantidad * c.precio_unitario)}</td>
-                <td className="text-right">
-                  <input
-                    key={`${c.id}-${c.cantidad_ejecutada}`}
-                    className="w-24 rounded border border-slate-300 px-1 py-0.5 text-right text-sm"
-                    inputMode="decimal"
-                    defaultValue={c.cantidad_ejecutada || ""}
-                    disabled={!puede}
-                    title={c.avance_por_nombre ? `Capturó ${c.avance_por_nombre}` : undefined}
-                    onBlur={(e) => {
-                      const v = Number(e.target.value.replace(/,/g, "") || 0);
-                      if (!Number.isFinite(v) || v < 0) return setError("La cantidad ejecutada debe ser un número positivo.");
-                      if (v !== c.cantidad_ejecutada) ejecutar.mutate({ id: c.id, cantidad: v });
-                    }}
-                  />
-                </td>
-                <td className="text-right tabular-nums">{c.cantidad > 0 ? pct(Math.round(Math.min(c.cantidad_ejecutada / c.cantidad, 1) * 1000) / 10) : "—"}</td>
-              </tr>
-            ))}
+            {lista.map((c) =>
+              editando === c.id ? (
+                <tr key={c.id} className="border-b border-sky-100 bg-sky-50 align-top">
+                  <td className="py-1 pr-1"><input className={`${chico} w-20`} value={forma.clave} onChange={(e) => setForma({ ...forma, clave: e.target.value })} /></td>
+                  <td className="pr-1"><textarea className={chico} rows={2} value={forma.concepto} onChange={(e) => setForma({ ...forma, concepto: e.target.value })} /></td>
+                  <td className="pr-1"><input className={`${chico} w-16`} value={forma.unidad} onChange={(e) => setForma({ ...forma, unidad: e.target.value })} /></td>
+                  <td className="pr-1"><input className={`${chico} w-24 text-right`} inputMode="decimal" value={forma.cantidad} onChange={(e) => setForma({ ...forma, cantidad: e.target.value })} /></td>
+                  <td className="pr-1"><input className={`${chico} w-24 text-right`} inputMode="decimal" value={forma.precio_unitario} onChange={(e) => setForma({ ...forma, precio_unitario: e.target.value })} /></td>
+                  <td className="text-right tabular-nums text-xs">{dinero((numeroCelda(forma.cantidad) ?? 0) * (numeroCelda(forma.precio_unitario) ?? 0))}</td>
+                  <td className="pr-1"><input className={`${chico} w-24 text-right`} inputMode="decimal" value={forma.cantidad_ejecutada} onChange={(e) => setForma({ ...forma, cantidad_ejecutada: e.target.value })} /></td>
+                  <td />
+                  <td className="whitespace-nowrap text-xs">
+                    <button type="button" className="rounded bg-slate-900 px-2 py-0.5 text-white disabled:opacity-50" disabled={ocupado} onClick={() => guardar.mutate(c.id)}>Guardar</button>{" "}
+                    <button type="button" className="text-slate-600 underline" onClick={() => setEditando(null)}>cancelar</button>
+                  </td>
+                </tr>
+              ) : (
+                <tr key={c.id} className="border-b border-slate-100">
+                  <td className="py-1 text-xs">{c.clave ?? ""}</td>
+                  <td className="max-w-[280px]">{c.concepto}</td>
+                  <td className="text-xs">{c.unidad ?? ""}</td>
+                  <td className="text-right tabular-nums">{c.cantidad.toLocaleString("es-MX")}</td>
+                  <td className="text-right tabular-nums">{dinero(c.precio_unitario)}</td>
+                  <td className="text-right tabular-nums">{dinero(c.cantidad * c.precio_unitario)}</td>
+                  <td className="text-right">
+                    <input
+                      key={`${c.id}-${c.cantidad_ejecutada}`}
+                      className="w-24 rounded border border-slate-300 px-1 py-0.5 text-right text-sm"
+                      inputMode="decimal"
+                      defaultValue={c.cantidad_ejecutada || ""}
+                      disabled={!puede}
+                      title={c.avance_por_nombre ? `Capturó ${c.avance_por_nombre}` : undefined}
+                      onBlur={(e) => {
+                        const v = Number(e.target.value.replace(/,/g, "") || 0);
+                        if (!Number.isFinite(v) || v < 0) return setError("La cantidad ejecutada debe ser un número positivo.");
+                        if (v !== c.cantidad_ejecutada) ejecutar.mutate({ id: c.id, cantidad: v });
+                      }}
+                    />
+                  </td>
+                  <td className="text-right tabular-nums">{c.cantidad > 0 ? pct(Math.round(Math.min(c.cantidad_ejecutada / c.cantidad, 1) * 1000) / 10) : "—"}</td>
+                  {puede && (
+                    <td className="whitespace-nowrap pl-2 text-xs">
+                      <button type="button" className="text-sky-700 underline" disabled={ocupado} onClick={() => editar(c)}>editar</button>{" "}
+                      <button
+                        type="button"
+                        className="text-red-700 underline"
+                        disabled={ocupado}
+                        onClick={() =>
+                          window.confirm(`¿Borrar "${c.concepto}"${c.cantidad_ejecutada ? ` (ya tiene ${c.cantidad_ejecutada.toLocaleString("es-MX")} ejecutado)` : ""}?`) && borrar.mutate([c.id])
+                        }
+                      >
+                        borrar
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ),
+            )}
             {!conceptos.isLoading && lista.length === 0 && (
               <tr>
-                <td colSpan={8} className="py-2 text-slate-500">
+                <td colSpan={9} className="py-2 text-slate-500">
                   Sin catálogo del cliente: el avance físico sale de tareas, suministro y precios unitarios.
                 </td>
               </tr>
@@ -881,17 +1023,61 @@ function Catalogo({ contrato, puede }: { contrato: ContratoObra; puede: boolean 
           </tbody>
         </table>
       </div>
+      {puede && lista.length > 0 && (
+        <button
+          type="button"
+          className="mt-1 text-xs text-red-700 underline"
+          disabled={ocupado}
+          onClick={() => window.confirm(`¿Borrar los ${lista.length} conceptos del catálogo de esta obra (y lo ejecutado capturado)?`) && borrar.mutate(lista.map((c) => c.id))}
+        >
+          Borrar todo el catálogo ({lista.length})
+        </button>
+      )}
       {puede && (
-        <div className="mt-3">
-          <label className={etiqueta}>
-            Agregar conceptos pegando desde Excel (clave · concepto · unidad · cantidad · P.U.)
-            <textarea className={campo} rows={3} value={pegado} onChange={(e) => setPegado(e.target.value)} />
-          </label>
-          <button type="button" className="mt-1 rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50" disabled={!pegado.trim() || agregar.isPending} onClick={() => agregar.mutate()}>
-            Agregar al catálogo
-          </button>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="rounded border border-slate-200 p-3">
+            <p className="text-sm font-medium text-slate-800">Subir el Excel del catálogo</p>
+            <p className="text-xs text-slate-500">Toma la hoja con más conceptos; columnas concepto (o descripción), cantidad y P.U., y si las trae, clave, unidad y cantidad ejecutada. Títulos y subtotales se saltan.</p>
+            <input type="file" accept=".xlsx,.xlsm,.xls,.csv" className="mt-2 block text-xs" disabled={leyendo || ocupado} onChange={(e) => leerExcel(e.target.files?.[0])} />
+            {leyendo && <p className="mt-1 text-xs text-slate-500">Leyendo el Excel…</p>}
+            {excel && (
+              <div className="mt-2 space-y-1 text-xs">
+                <p>
+                  <span className="font-medium">{excel.archivo}</span> · hoja "{excel.hoja}": {excel.conceptos.length} conceptos por {dinero(importeCatalogo(excel.conceptos))}
+                </p>
+                <ul className="max-h-32 overflow-y-auto text-slate-600">
+                  {excel.conceptos.slice(0, 8).map((c, i) => (
+                    <li key={i}>
+                      {c.clave ? `${c.clave} · ` : ""}
+                      {c.concepto} · {c.cantidad.toLocaleString("es-MX")} {c.unidad ?? ""} × {dinero(c.precio_unitario)}
+                    </li>
+                  ))}
+                  {excel.conceptos.length > 8 && <li>… y {excel.conceptos.length - 8} más</li>}
+                </ul>
+                {lista.length > 0 && (
+                  <label className="flex items-center gap-1">
+                    <input type="checkbox" checked={reemplazar} onChange={(e) => setReemplazar(e.target.checked)} />
+                    Reemplazar los {lista.length} conceptos actuales (si no, se agregan al final)
+                  </label>
+                )}
+                <button type="button" className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50" disabled={ocupado} onClick={() => importar.mutate()}>
+                  {importar.isPending ? "Importando…" : `Importar ${excel.conceptos.length} conceptos`}
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="rounded border border-slate-200 p-3">
+            <label className={etiqueta}>
+              O pega desde Excel (clave · concepto · unidad · cantidad · P.U.)
+              <textarea className={campo} rows={3} value={pegado} onChange={(e) => setPegado(e.target.value)} />
+            </label>
+            <button type="button" className="mt-1 rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50" disabled={!pegado.trim() || ocupado} onClick={() => agregar.mutate()}>
+              Agregar al catálogo
+            </button>
+          </div>
         </div>
       )}
+      {aviso && <p className="mt-2 text-sm text-emerald-700">{aviso}</p>}
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   );
