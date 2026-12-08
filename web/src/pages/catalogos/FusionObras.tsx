@@ -6,6 +6,7 @@ import { useAuth } from "../../lib/auth";
 import {
   filtrarObrasFusion,
   gruposObras,
+  listaFusionMano,
   ordenarObrasParaConservar,
   puedeFusionarObras,
   resumenFusionObras,
@@ -147,7 +148,7 @@ export function FusionObras() {
   }
 
   const nombreDestino = (id: string) => porId.get(id)?.nombre ?? "(obra)";
-  const listaMano = filtrarObrasFusion(datos.data?.obras ?? [], buscarMano).slice(0, 60);
+  const listaMano = listaFusionMano(datos.data?.obras ?? [], buscarMano, [manoDestino, ...manoOrigenes].filter(Boolean));
   const destinoMano = porId.get(manoDestino);
 
   return (
@@ -194,13 +195,13 @@ export function FusionObras() {
 
       <section className="space-y-2 rounded border border-slate-200 bg-white p-4 text-sm">
         <h2 className="font-semibold text-slate-900">Fusionar a mano</h2>
-        <p className="text-xs text-slate-500">Para las que la base no detecta (nombres muy distintos). Primero elige la que se conserva y luego marca las que son la misma.</p>
+        <p className="text-xs text-slate-500">Para las que la base no detecta (nombres muy distintos, o de otra empresa del grupo). Primero elige la que se conserva y luego busca y marca las que son la misma: las elegidas se quedan arriba aunque cambies la búsqueda.</p>
         <input value={buscarMano} onChange={(e) => setBuscarMano(e.target.value)} placeholder="buscar obra por nombre, empresa o cliente…" className="w-full max-w-xl rounded border border-slate-300 px-2 py-1" />
         <div className="max-h-80 overflow-y-auto rounded border border-slate-100">
           <table className="w-full text-xs">
             <tbody>
               {listaMano.map((o) => (
-                <tr key={o.id} className="border-b border-slate-100">
+                <tr key={o.id} className={`border-b border-slate-100 ${o.id === manoDestino ? "bg-emerald-50" : manoOrigenes.includes(o.id) ? "bg-amber-50" : ""}`}>
                   <td className="px-2 py-1">
                     <label className="inline-flex items-center gap-1">
                       <input type="radio" name="mano-destino" checked={manoDestino === o.id} onChange={() => { setManoDestino(o.id); setManoOrigenes(manoOrigenes.filter((x) => x !== o.id)); }} />
@@ -211,7 +212,7 @@ export function FusionObras() {
                     <label className="inline-flex items-center gap-1">
                       <input
                         type="checkbox"
-                        disabled={!manoDestino || manoDestino === o.id || destinoMano?.empresa_id !== o.empresa_id}
+                        disabled={!manoDestino || manoDestino === o.id}
                         checked={manoOrigenes.includes(o.id)}
                         onChange={(e) => setManoOrigenes(e.target.checked ? [...manoOrigenes, o.id] : manoOrigenes.filter((x) => x !== o.id))}
                       />

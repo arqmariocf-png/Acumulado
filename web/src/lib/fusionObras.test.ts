@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filtrarObrasFusion, gruposObras, ordenarObrasParaConservar, puedeFusionarObras, resumenFusionObras, revisarFusionObras, type ObraFusion } from "./fusionObras.ts";
+import { filtrarObrasFusion, gruposObras, listaFusionMano, ordenarObrasParaConservar, puedeFusionarObras, resumenFusionObras, revisarFusionObras, type ObraFusion } from "./fusionObras.ts";
 
 const obra = (o: Partial<ObraFusion>): ObraFusion => ({
   id: "x", nombre: "Obra", empresa_id: "csc", empresa: "CSC", cliente: null, activo: true, creada: "2026-01-01",
@@ -39,7 +39,20 @@ test("revisa la selección y arma el resumen", () => {
   const o = obra({ id: "o", nombre: "C.F.E. Puebla", oc: 4, ov: 1, requisiciones: 2 });
   assert.equal(revisarFusionObras(undefined, [o]), "Elige la obra que se conserva.");
   assert.equal(revisarFusionObras(d, []), "Marca al menos una obra que sea la misma.");
-  assert.match(revisarFusionObras(d, [obra({ id: "e", empresa_id: "erg", empresa: "ERG" })]) ?? "", /misma empresa/);
+  assert.equal(revisarFusionObras(d, [obra({ id: "e", empresa_id: "erg", empresa: "ERG" })]), null);
   assert.equal(revisarFusionObras(d, [o]), null);
   assert.match(resumenFusionObras(d, [o]), /Se conserva "CFE".*4 OC\/OS por nombre, 1 OV, 2 requisiciones/);
+});
+
+test("otra empresa: se permite y avisa del gasto", () => {
+  const d = obra({ id: "d", nombre: "Structural Reinforcement", empresa_id: "erg", empresa: "ERG" });
+  const o = obra({ id: "o", nombre: "Refuerzo AUDI", empresa_id: "mcf", empresa: "MCF", oc: 3 });
+  assert.match(resumenFusionObras(d, [o]), /de otra empresa.*3 OC\/OS no cuentan en el gasto/s);
+  assert.doesNotMatch(resumenFusionObras(d, [obra({ id: "o2", empresa_id: "erg" })]), /otra empresa/);
+});
+
+test("lista a mano: las elegidas siempre arriba", () => {
+  const obras = [obra({ id: "a", nombre: "Monitores Samsung" }), obra({ id: "b", nombre: "Compra de pantallas IKEA" }), obra({ id: "c", nombre: "Otra" })];
+  const l = listaFusionMano(obras, "pantallas", ["a"]);
+  assert.deepEqual(l.map((x) => x.id), ["a", "b"]);
 });
