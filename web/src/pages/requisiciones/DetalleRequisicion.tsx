@@ -12,6 +12,7 @@ import { requisicionEditable, type HorarioRequisiciones } from "../../lib/horari
 import { SeguimientoLinea } from "./SeguimientoLinea";
 import { BotonImprimirRequisicion } from "./ImprimirRequisicion";
 import { TextoConEnlaces } from "../../components/TextoConEnlaces";
+import { pedirMotivo, puedeCancelarRequisicion, puedeReactivarRequisicion, textoCancelacion, textoCancelacionPartida, type ResultadoCancelacion } from "../../lib/cancelarRequisicion";
 
 const COLOR_SEGUIMIENTO: Record<EstadoSeguimiento, string> = {
   sin_pedir: "bg-slate-100 text-slate-600",
@@ -31,6 +32,17 @@ interface LineaDetalle {
   unidad_medida: string;
   descripcion: string | null;
   productos: { id: string; nombre: string; sku: string } | null;
+  cancelada_en: string | null;
+  cancelada_por_nombre: string | null;
+  cancelada_motivo: string | null;
+  cantidad_cancelada: number | null;
+}
+
+interface CancelacionRequisicion {
+  estado: string;
+  cancelada_en: string | null;
+  cancelada_por_nombre: string | null;
+  cancelada_motivo: string | null;
 }
 
 interface AvanceLinea {
@@ -73,6 +85,10 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
   // Desde el 18-nov-2026 solo el mismo día, sin avanzar y con el horario
   // abierto (requisicionEditable; la base lo exige en auth_requisiciones_editables).
   const puedeEditar = requisicionEditable(perfil, { solicitado_por: solicitadoPor, estado, etapa, created_at: creadaEn }, horario, new Date());
+  // Cancelar completa o por partida (8-dic-2026, Laura): dirección, empresa,
+  // admin, corporativo, o quien pidió mientras la puede editar.
+  const puedeCancelar = !soloConsulta && puedeCancelarRequisicion(perfil?.rol, puedeEditar);
+  const puedeReactivar = !soloConsulta && puedeReactivarRequisicion(perfil?.rol);
   const [editando, setEditando] = useState<string | null>(null);
   const [compraAbierta, setCompraAbierta] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -102,12 +118,13 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
   const { data, isLoading, error } = useQuery({
     queryKey: ["requisicion-detalle", requisicionId],
     queryFn: async () => {
-      const [lineas, avance, ordenes, eventos, entrega] = await Promise.all([
-        supabase.from("requisicion_lineas").select("id, cantidad_solicitada, unidad_medida, descripcion, productos(id, nombre, sku)").eq("requisicion_id", requisicionId).order("created_at"),
+      const [lineas, avance, ordenes, eventos, entrega, req] = await Promise.all([
+        supabase.from("requisicion_lineas").select("id, cantidad_solicitada, unidad_medida, descripcion, productos(id, nombre, sku), cancelada_en, cancelada_por_nombre, cancelada_motivo, cantidad_cancelada").eq("requisicion_id", requisicionId).order("created_at"),
         supabase.from("avance_resolucion_linea").select("requisicion_linea_id, cantidad_a_compra, cantidad_a_entrega, cantidad_sin_resolver").eq("requisicion_id", requisicionId),
         supabase.from("v_requisicion_ordenes").select("orden_compra_id, id_orden, proveedor, total, fecha_creacion, autorizada_en, condicion_pago, pagado, saldo").eq("requisicion_id", requisicionId).order("created_at", { ascending: false }),
         supabase.from("requisicion_linea_eventos").select("id, requisicion_linea_id, tipo, cantidad, nota, created_by, created_by_nombre, created_at").eq("requisicion_id", requisicionId).order("created_at"),
         supabase.from("v_requisicion_linea_entrega").select("requisicion_linea_id, comprado, oc_bodega, oc_obra").eq("requisicion_id", requisicionId),
+        supabase.from("requisiciones").select("estado, cancelada_en, cancelada_por_nombre, cancelada_motivo").eq("id", requisicionId).maybeSingle(),
       ]);
       const extraPorLinea = new Map<string, ExtraLinea>();
       ((entrega.data ?? []) as { requisicion_linea_id: string; comprado: number; oc_bodega: number; oc_obra: number }[]).forEach((x) =>
@@ -121,7 +138,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
       if (ordenes.error) throw ordenes.error;
       const porLinea = new Map<string, AvanceLinea>();
       (avance.data as AvanceLinea[]).forEach((a) => porLinea.set(a.requisicion_linea_id, a));
-      return { lineas: lineas.data as unknown as LineaDetalle[], porLinea, ordenes: ordenes.data as OrdenDeRequisicion[], eventosPorLinea, extraPorLinea };
+      return { lineas: lineas.data as unknown as LineaDetalle[], porLinea, ordenes: ordenes.data as OrdenDeRequisicion[], eventosPorLinea, extraPorLinea, requisicion: (req.data ?? null) as CancelacionRequisicion | null };
     },
   });
 
@@ -180,17 +197,70 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
     onError: (e: Error) => setAviso(e.message),
   });
 
+  const refrescar = () => {
+    queryClient.invalidateQueries({ queryKey: ["requisiciones"] });
+    queryClient.invalidateQueries({ queryKey: ["requisicion-detalle", requisicionId] });
+  };
+
   const cancelar = useMutation({
     mutationFn: async () => {
-      if (!window.confirm("¿Cancelar esta requisición completa? El folio queda como cancelada.")) return false;
-      const { error: err } = await supabase.from("requisiciones").update({ estado: "cancelada" }).eq("id", requisicionId);
+      const motivo = pedirMotivo(
+        "¿Por qué se cancela la requisición completa?\n(Lo que ya esté comprado o recibido se queda; se cancela lo que falta.)",
+        (m) => window.prompt(m),
+      );
+      if (motivo === null) return null;
+      const { data: r, error: err } = await supabase.rpc("fn_requisicion_cancelar", { p_requisicion_id: requisicionId, p_motivo: motivo });
+      if (err) throw err;
+      return r as ResultadoCancelacion;
+    },
+    onSuccess: (r) => {
+      if (!r) return;
+      setAviso(textoCancelacion(r));
+      refrescar();
+    },
+    onError: (e: Error) => setAviso(e.message),
+  });
+
+  const cancelarLinea = useMutation({
+    mutationFn: async (l: LineaDetalle) => {
+      const nombre = l.productos?.nombre ?? l.descripcion ?? "esta partida";
+      const motivo = pedirMotivo(`¿Por qué se cancela "${nombre}"?\n(Si ya hay algo pedido o recibido, se cancela solo lo que falta.)`, (m) => window.prompt(m));
+      if (motivo === null) return null;
+      const { data: r, error: err } = await supabase.rpc("fn_requisicion_linea_cancelar", { p_linea_id: l.id, p_motivo: motivo });
+      if (err) throw err;
+      return r as string;
+    },
+    onSuccess: (r) => {
+      if (!r) return;
+      setAviso(textoCancelacionPartida(r));
+      refrescar();
+    },
+    onError: (e: Error) => setAviso(e.message),
+  });
+
+  const reactivarLinea = useMutation({
+    mutationFn: async (lineaId: string) => {
+      const { error: err } = await supabase.rpc("fn_requisicion_linea_reactivar", { p_linea_id: lineaId });
+      if (err) throw err;
+    },
+    onSuccess: () => {
+      setAviso("Partida reactivada.");
+      refrescar();
+    },
+    onError: (e: Error) => setAviso(e.message),
+  });
+
+  const reactivar = useMutation({
+    mutationFn: async () => {
+      if (!window.confirm("¿Reactivar esta requisición?")) return false;
+      const { error: err } = await supabase.rpc("fn_requisicion_reactivar", { p_requisicion_id: requisicionId });
       if (err) throw err;
       return true;
     },
     onSuccess: (hecho) => {
       if (!hecho) return;
-      queryClient.invalidateQueries({ queryKey: ["requisiciones"] });
-      queryClient.invalidateQueries({ queryKey: ["requisicion-detalle", requisicionId] });
+      setAviso("Requisición reactivada.");
+      refrescar();
     },
     onError: (e: Error) => setAviso(e.message),
   });
@@ -199,9 +269,12 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
   if (error) return <p className="px-3 py-2 text-xs text-red-600">No se pudieron cargar los renglones: {(error as Error).message}</p>;
   if (!data) return null;
 
-  const segs = data.lineas.map((l) => seguimientoLinea(Number(l.cantidad_solicitada), data.eventosPorLinea.get(l.id) ?? [], data.extraPorLinea.get(l.id)));
+  const segsTodas = data.lineas.map((l) => seguimientoLinea(Number(l.cantidad_solicitada), data.eventosPorLinea.get(l.id) ?? [], data.extraPorLinea.get(l.id)));
+  // Las partidas canceladas se ven tachadas pero no cuentan en el avance.
+  const segs = segsTodas.filter((_, i) => !data.lineas[i].cancelada_en);
   const avanceTotal = avancePartidas(segs);
   const cuenta = (e: EstadoSeguimiento[]) => segs.filter((x) => e.includes(x.estado)).length;
+  const reqCancelada = (data.requisicion?.estado ?? estado) === "cancelada";
 
   return (
     <div className="border-t border-slate-100 bg-slate-50 px-3 py-3">
@@ -209,7 +282,25 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <BotonImprimirRequisicion requisicionId={requisicionId} modo="requisicion" />
         <BotonImprimirRequisicion requisicionId={requisicionId} modo="entrega" />
+        {puedeCancelar && !reqCancelada && (
+          <button type="button" onClick={() => cancelar.mutate()} disabled={cancelar.isPending} className="ml-auto rounded border border-red-300 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" title="Cancela lo que falta de todas las partidas">
+            {cancelar.isPending ? "Cancelando…" : "Cancelar requisición"}
+          </button>
+        )}
       </div>
+      {reqCancelada && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+          <span className="font-semibold">Requisición cancelada</span>
+          {data.requisicion?.cancelada_por_nombre && <span>por {data.requisicion.cancelada_por_nombre}</span>}
+          {data.requisicion?.cancelada_en && <span>el {new Date(data.requisicion.cancelada_en).toLocaleDateString("es-MX")}</span>}
+          {data.requisicion?.cancelada_motivo && <span>· {data.requisicion.cancelada_motivo}</span>}
+          {puedeReactivar && (
+            <button type="button" onClick={() => reactivar.mutate()} disabled={reactivar.isPending} className="ml-auto underline disabled:opacity-50">
+              Reactivar
+            </button>
+          )}
+        </div>
+      )}
       {segs.length > 0 && (
         <div className="mb-2 rounded border border-slate-200 bg-white px-3 py-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -250,7 +341,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
             const falta = Number(a?.cantidad_sin_resolver ?? l.cantidad_solicitada);
             const resuelto = Number(a?.cantidad_a_compra ?? 0) + Number(a?.cantidad_a_entrega ?? 0);
             const eventosLinea = data.eventosPorLinea.get(l.id) ?? [];
-            const seg = segs[i];
+            const seg = segsTodas[i];
             const abiertoSeg = seguimientoAbierto?.lineaId === l.id ? seguimientoAbierto : null;
             return (
               <FilaLinea
@@ -280,6 +371,12 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
                 }}
                 onGuardar={(v) => guardarRenglon.mutate({ lineaId: l.id, esCatalogo: !!l.productos, ...v })}
                 onQuitar={() => quitarRenglon.mutate(l.id)}
+                puedeCancelar={puedeCancelar && !reqCancelada}
+                onCancelar={() => {
+                  setAviso(null);
+                  cancelarLinea.mutate(l);
+                }}
+                onReactivar={() => reactivarLinea.mutate(l.id)}
                 abierta={compraAbierta === l.id}
                 onComprar={() => {
                   setAviso(null);
@@ -327,15 +424,10 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
           <button type="submit" disabled={agregarRenglon.isPending} className="rounded border border-slate-900 px-2.5 py-1 text-xs font-medium text-slate-900 disabled:opacity-50">
             Agregar renglón
           </button>
-          {data.ordenes.length === 0 && data.lineas.every((l) => Number(data.porLinea.get(l.id)?.cantidad_a_compra ?? 0) + Number(data.porLinea.get(l.id)?.cantidad_a_entrega ?? 0) === 0) && (
-            <button type="button" onClick={() => cancelar.mutate()} disabled={cancelar.isPending} className="ml-auto text-xs text-red-700 underline disabled:opacity-50" title="Solo mientras nada se haya comprado ni surtido">
-              Cancelar requisición
-            </button>
-          )}
         </form>
       )}
 
-      {aviso && <p className={`mt-2 text-xs ${aviso.startsWith("Orden") || aviso.startsWith("Surtido") || aviso.startsWith("Renglón") ? "text-emerald-800" : "text-red-700"}`}>{aviso}</p>}
+      {aviso && <p className={`mt-2 text-xs ${aviso.startsWith("Orden") || aviso.startsWith("Surtido") || aviso.startsWith("Renglón") || aviso.startsWith("Partida") || aviso.startsWith("Requisición") || aviso.startsWith("Se canceló") ? "text-emerald-800" : "text-red-700"}`}>{aviso}</p>}
 
       <div className="mt-3">
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Órdenes de compra de esta requisición</p>
@@ -397,16 +489,41 @@ interface FilaLineaProps {
   onEditar: () => void;
   onGuardar: (v: { descripcion: string; cantidad: number; unidad: string }) => void;
   onQuitar: () => void;
+  puedeCancelar: boolean;
+  onCancelar: () => void;
+  onReactivar: () => void;
   onComprar: () => void;
   onSurtir: () => void;
   onListo: (folio: string) => void;
 }
 
-function FilaLinea({ requisicionId, seguimiento, eventos, puedeMarcar, puede, seguimientoTipo, onSeguimiento, linea, avance, falta, resuelto, puedeComprar, puedeEditar, editando, abierta, onEditar, onGuardar, onQuitar, onComprar, onSurtir, onListo }: FilaLineaProps) {
+function FilaLinea({ requisicionId, seguimiento, eventos, puedeMarcar, puede, seguimientoTipo, onSeguimiento, linea, avance, falta, resuelto, puedeComprar, puedeEditar, editando, abierta, onEditar, onGuardar, onQuitar, puedeCancelar, onCancelar, onReactivar, onComprar, onSurtir, onListo }: FilaLineaProps) {
   const [descripcion, setDescripcion] = useState(linea.descripcion ?? "");
   const [cantidad, setCantidad] = useState(String(linea.cantidad_solicitada));
   const [unidad, setUnidad] = useState(linea.unidad_medida);
   const intacta = resuelto <= 0;
+  if (linea.cancelada_en) {
+    return (
+      <tr className="border-t border-slate-200 bg-slate-50 text-slate-400">
+        <td className="py-1.5 pr-2 line-through">{linea.productos?.nombre ?? linea.descripcion}</td>
+        <td className="py-1.5 pr-2 text-right tabular-nums line-through">
+          {linea.cantidad_solicitada} {linea.unidad_medida}
+        </td>
+        <td colSpan={7} className="py-1.5 pr-2 text-red-700">
+          Cancelada{linea.cancelada_por_nombre ? ` por ${linea.cancelada_por_nombre}` : ""}
+          {linea.cancelada_motivo ? ` · ${linea.cancelada_motivo}` : ""}
+        </td>
+        <td className="py-1.5 text-right">
+          {puedeCancelar && (
+            <button type="button" onClick={onReactivar} className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
+              Reactivar
+            </button>
+          )}
+        </td>
+      </tr>
+    );
+  }
+  const cancelable = seguimiento.estado !== "entregado";
   return (
     <>
       <tr className="border-t border-slate-200">
@@ -457,6 +574,11 @@ function FilaLinea({ requisicionId, seguimiento, eventos, puedeMarcar, puede, se
             </td>
             <td className="py-1.5 pr-2 text-right tabular-nums">
               {linea.cantidad_solicitada} {linea.unidad_medida}
+              {Number(linea.cantidad_cancelada ?? 0) > 0 && (
+                <div className="text-[10px] text-red-700" title={linea.cancelada_motivo ?? undefined}>
+                  {Number(linea.cantidad_cancelada)} cancelado{linea.cancelada_por_nombre ? ` por ${linea.cancelada_por_nombre}` : ""}
+                </div>
+              )}
             </td>
             <td className="py-1.5 pr-2 text-right tabular-nums text-slate-600">{avance?.cantidad_a_compra ?? 0}</td>
             <td className="py-1.5 pr-2 text-right tabular-nums text-slate-600">{avance?.cantidad_a_entrega ?? 0}</td>
@@ -539,6 +661,11 @@ function FilaLinea({ requisicionId, seguimiento, eventos, puedeMarcar, puede, se
                   {puedeEditar && intacta && (
                     <button type="button" onClick={onQuitar} className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50">
                       Quitar
+                    </button>
+                  )}
+                  {puedeCancelar && cancelable && (
+                    <button type="button" onClick={onCancelar} className="rounded border border-red-200 px-2 py-1 text-xs text-red-700 hover:bg-red-50" title="Cancela la partida (o lo que falta si ya hay algo pedido o recibido)">
+                      Cancelar
                     </button>
                   )}
                 </span>

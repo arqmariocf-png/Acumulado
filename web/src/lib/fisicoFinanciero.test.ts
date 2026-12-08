@@ -24,7 +24,8 @@ function contrato(c: Partial<ContratoObra> = {}): ContratoObra {
     monto_original: 1_000_000, costeo_subtotal: null, iva_tasa: 0.16, anticipo_pct: 0, retencion_pct: 0,
     fecha_inicio: null, fecha_fin: null, notas: null, actualizado_por_nombre: null, actualizado_en: null,
     convenios: [], convenios_monto: 0, convenios_iva: 0, catalogo_conceptos: 0, catalogo_importe: 0, catalogo_ejecutado: 0,
-    catalogo_avance_en: null, gasto_iva: 0, gasto_iva_pagado: 0, gasto_oc_sin_desglose: 0, cobro: [], ...c,
+    catalogo_avance_en: null, gasto_iva: 0, gasto_iva_pagado: 0, gasto_oc_sin_desglose: 0, cobro: [],
+    ventas_num: 0, ventas_subtotal: 0, ventas_total: 0, ...c,
   };
 }
 const doc = (d: Partial<DocCobro> = {}): DocCobro => ({
@@ -141,4 +142,7 @@ test("normaliza lo que regresa la función (números como texto)", () => {
   assert.equal(c.monto_original, 1500.5);
   assert.equal(c.iva_tasa, 0.08);
   assert.equal(c.cobro[0].subtotal, 100);
+  const v = normalizarContrato({ ...contrato(), ventas_num: "3", ventas_total: "1160.5" } as unknown as Record<string, unknown>);
+  assert.equal(v.ventas_num, 3);
+  assert.equal(v.ventas_total, 1160.5);
 });

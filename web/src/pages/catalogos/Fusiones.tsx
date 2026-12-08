@@ -6,6 +6,8 @@ import { useEmpresasAlcance } from "../../components/SelectorEmpresa";
 import { useItemsCompra } from "../compras/useItemsCompra";
 import { agruparSimilares, filtrarGrupos, ordenarParaConservar, resumenFusion, UMBRALES, type GrupoSimilar, type ParSimilar, type UsoCatalogo } from "../../lib/fusiones";
 import { claveTexto } from "../../lib/itemsConteo";
+import { puedeFusionarObras } from "../../lib/fusionObras";
+import { Link } from "react-router-dom";
 
 // Duplicados y fusiones (19-nov-2026, Mario: "revisemos duplicidades y
 // similitudes para dar la opción a Laura y Alma de fusionarlos, incluyendo
@@ -43,7 +45,7 @@ function hora(iso: string): string {
 }
 
 export function Fusiones() {
-  const { perfil } = useAuth();
+  const { perfil, esAdminGlobal } = useAuth();
   const qc = useQueryClient();
   const { data: empresas } = useEmpresasAlcance();
   const [tipo, setTipo] = useState<Tipo>("producto");
@@ -214,6 +216,13 @@ export function Fusiones() {
           La base busca cada noche nombres parecidos. Revisa cada grupo, elige cuál se conserva y marca los que son lo mismo: lo que tenían (inventario, movimientos, conteos, requisiciones, ventas, precios de proveedor) pasa al conservado y el otro queda inactivo. Todo se puede deshacer.
           {calculadoEn ? ` Parecidos calculados el ${hora(calculadoEn)}.` : ""}
         </p>
+        {puedeFusionarObras(perfil, esAdminGlobal) && (
+          <p className="mt-1 text-sm">
+            <Link to="/catalogos/fusion-obras" className="text-sky-700 underline">
+              Obras repetidas con otro nombre →
+            </Link>
+          </p>
+        )}
       </div>
       {error && <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {aviso && <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{aviso}</p>}

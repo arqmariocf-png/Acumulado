@@ -11,6 +11,7 @@ import { VentaInterempresa } from "./VentaInterempresa";
 import { CompraInterempresaDesdeOv } from "./CompraInterempresaDesdeOv";
 import { FacturarOrden } from "../../components/FacturarOrden";
 import { puedeFacturar } from "../../lib/facturacion";
+import { CeldaObraOv } from "../../components/ObraDeOv";
 import { rutaVerArchivo } from "../../lib/verArchivo";
 import { indiceLigas, ligasDeOrden, separarLigas, textoLigas, type LigaInterempresa, type LigaTexto } from "../../lib/interempresa";
 import { csvOrdenes, csvOrdenesConDetalle, etapaOrdenCompra, type LineaExcelOrden, infoTipo, ordenEditable, ordenarFolioReciente, type TipoOrden } from "../../lib/ordenesIa";
@@ -36,6 +37,7 @@ interface FilaOrden {
   forma_pago: string | null;
   estatus_backoffice?: string | null;
   proyecto: string | null;
+  proyecto_id?: string | null;
   total: number | null;
   fecha: string | null;
   fuente: string;
@@ -106,7 +108,7 @@ export function Ordenes() {
         const data = await todasLasPaginas((desde, hasta) => {
           let q = supabase
             .from("ordenes_venta")
-            .select("id, id_ov, empresa_id, cliente, forma_pago, proyecto, total, fecha_ov, fuente, creada_por, cancelada_en, created_at")
+            .select("id, id_ov, empresa_id, cliente, forma_pago, proyecto, proyecto_id, total, fecha_ov, fuente, creada_por, cancelada_en, created_at")
             .order("fecha_ov", { ascending: false })
             .order("created_at", { ascending: false })
             .range(desde, hasta);
@@ -124,6 +126,7 @@ export function Ordenes() {
             contraparte: o.cliente as string | null,
             forma_pago: o.forma_pago as string | null,
             proyecto: o.proyecto as string | null,
+            proyecto_id: o.proyecto_id as string | null,
             total: o.total as number | null,
             fecha: o.fecha_ov as string | null,
             fuente: o.fuente as string,
@@ -236,6 +239,8 @@ export function Ordenes() {
   // Cancelada aquí o en el backoffice, o rechazada: sin inter empresa (Laura, 22-oct-2026).
   const cerrada = (o: FilaOrden) => o.etapa.etiqueta === "cancelada" || o.etapa.etiqueta === "rechazada" || /cancel/i.test(o.estatus_backoffice ?? "");
   const puedeTocar = (o: FilaOrden) => esDireccion || o.creada_por === perfil?.id;
+  // Ligar la OV a su obra activa: quien captura órdenes o finanzas (fn_ov_ligar_proyecto).
+  const ligaObras = !!perfil && (["admin", "direccion", "corporativo", "almacen", "empresa"].includes(perfil.rol) || (perfil.modulos ?? []).includes("compras"));
 
   const [descargando, setDescargando] = useState(false);
   async function descargar() {
@@ -443,7 +448,13 @@ export function Ordenes() {
                   <td className="px-3 py-2 text-xs">{o.fecha ?? "—"}</td>
                   <td className="px-3 py-2 text-xs">{codigo(o.empresa_id)}</td>
                   <td className="px-3 py-2">{o.contraparte ?? "—"}</td>
-                  <td className="px-3 py-2 text-xs text-slate-600">{o.proyecto ?? "—"}</td>
+                  <td className="px-3 py-2 text-xs text-slate-600">
+                    {o.tipo === "OV" ? (
+                      <CeldaObraOv ovId={o.id} empresaId={o.empresa_id} proyectoTexto={o.proyecto} proyectoId={o.proyecto_id ?? null} puede={ligaObras && !cerrada(o)} />
+                    ) : (
+                      o.proyecto ?? "—"
+                    )}
+                  </td>
                   <td className="px-3 py-2 text-right tabular-nums">{dinero(o.total)}</td>
                   <td className="px-3 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-[11px] ${TONOS[o.etapa.tono]}`}>{o.etapa.etiqueta}</span>

@@ -227,7 +227,7 @@ export function MisRequisiciones() {
       for (let i = 0; i < ids.length; i += 100) {
         const parte = ids.slice(i, i + 100);
         const [l, e] = await Promise.all([
-          supabase.from("requisicion_lineas").select("id, requisicion_id, descripcion, cantidad_solicitada, unidad_medida, comentario, productos(nombre)").in("requisicion_id", parte).order("created_at"),
+          supabase.from("requisicion_lineas").select("id, requisicion_id, descripcion, cantidad_solicitada, unidad_medida, comentario, productos(nombre)").in("requisicion_id", parte).is("cancelada_en", null).order("created_at"),
           supabase.from("v_requisicion_linea_entrega").select("requisicion_linea_id, pedido, comprado, en_bodega, en_transito, recibido_obra, etapa_partida").in("requisicion_id", parte),
         ]);
         if (l.error) throw l.error;
