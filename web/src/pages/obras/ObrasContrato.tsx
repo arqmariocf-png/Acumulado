@@ -39,7 +39,7 @@ const TEXTO: Record<ModoObras, { titulo: string; menu: string; ayuda: string; pe
   estimaciones: {
     titulo: "Estimaciones",
     menu: "Operación",
-    ayuda: "Facturas del SAT ligadas a cada obra (estimación, anticipo o factura) y estimaciones sin CFDI, con su IVA real, lo cobrado y lo que falta por estimar contra el avance.",
+    ayuda: "Facturas del SAT ligadas a cada obra (estimación, anticipo o factura), estimaciones sin CFDI y las órdenes de venta ligadas a la obra, con su IVA real, lo cobrado y lo que falta por estimar contra el avance.",
     pestana: "facturas",
     boton: "Ligar o registrar",
   },
@@ -174,6 +174,7 @@ export function ObrasContrato({ modo }: { modo: ModoObras }) {
                 )}
                 {modo === "estimaciones" && (
                   <>
+                    <th className="px-2 py-2 text-right">Vendido (OV) sin IVA</th>
                     <th className="px-2 py-2 text-right">Documentos</th>
                     <th className="px-2 py-2 text-right">Estimado sin IVA</th>
                     <th className="px-2 py-2 text-right">% del contrato</th>
@@ -220,6 +221,15 @@ export function ObrasContrato({ modo }: { modo: ModoObras }) {
                   )}
                   {modo === "estimaciones" && (
                     <>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {c.ventas_num ? (
+                          <Link to={`/ordenes?tipo=OV&buscar=${encodeURIComponent(c.nombre)}&backoffice=1`} className="text-sky-700 underline decoration-dotted" title="ver las órdenes de venta de la obra">
+                            {dinero(c.ventas_subtotal)} <span className="text-[11px] text-slate-500">({c.ventas_num})</span>
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                       <td className="px-2 py-2 text-right tabular-nums">{c.cobro.length || "—"}</td>
                       <td className="px-2 py-2 text-right tabular-nums">{dinero(estimado)}</td>
                       <td className="px-2 py-2 text-right tabular-nums">{m.subtotal > 0 ? pct(Math.round((estimado / m.subtotal) * 1000) / 10) : "—"}</td>

@@ -51,6 +51,7 @@ const CatalogoCompras = lazy(() => import("./pages/compras/CatalogoCompras").the
 const CatalogoItems = lazy(() => import("./pages/compras/CatalogoItems").then((m) => ({ default: m.CatalogoItems })));
 const CatalogoEmpresas = lazy(() => import("./pages/catalogos/CatalogoEmpresas").then((m) => ({ default: m.CatalogoEmpresas })));
 const CatalogoClientes = lazy(() => import("./pages/catalogos/CatalogoClientes").then((m) => ({ default: m.CatalogoClientes })));
+const FusionObras = lazy(() => import("./pages/catalogos/FusionObras").then((m) => ({ default: m.FusionObras })));
 const Fusiones = lazy(() => import("./pages/catalogos/Fusiones").then((m) => ({ default: m.Fusiones })));
 const Crm = lazy(() => import("./pages/crm/Crm").then((m) => ({ default: m.Crm })));
 const MensajeSemana = lazy(() => import("./pages/admin/MensajeSemana").then((m) => ({ default: m.MensajeSemana })));
@@ -226,6 +227,10 @@ function Enrutador() {
           {/* Duplicados y fusiones (19-nov-2026): almacén, dirección y corporativo; la base guarda la guarda. */}
           <Route element={<ProtectedRoute roles={["almacen", "corporativo", "direccion"]} />}>
             <Route path="/catalogos/fusiones" element={<Fusiones />} />
+          </Route>
+          {/* Obras repetidas (7-dic-2026): solo permiso por persona fusion_proyectos (Laura) o el director general; la base lo exige. */}
+          <Route element={<ProtectedRoute roles={["direccion"]} oPermiso={(p) => (p.modulos ?? []).includes("fusion_proyectos")} />}>
+            <Route path="/catalogos/fusion-obras" element={<FusionObras />} />
           </Route>
           <Route element={<ProtectedRoute roles={["almacen", "corporativo", "direccion", "empresa", "produccion"]} oPermiso={(p) => (p.modulos ?? []).some((m) => m === "compras" || m === "cotizador" || m === "legal")} />}>
             <Route path="/catalogos/clientes" element={<CatalogoClientes />} />

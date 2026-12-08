@@ -105,7 +105,7 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
     requestAnimationFrame(() => document.getElementById("por-pagar")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const [aviso, setAviso] = useState<string | null>(null);
-  const { data: saldos } = useSaldosDia(hoy);
+  const { data: saldos, refetch: recargarSaldos } = useSaldosDia(hoy);
   // Aquí NO se juzga hasta qué día llega el estado de cuenta (21-nov-2026,
   // Mario: "a Delia le salen pendientes los estados de cuenta cuando no hay
   // movimientos; quita esa observación y que no sea una condicionante de que
@@ -118,7 +118,7 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
       return (data ?? []) as Cuenta[];
     },
   });
-  const { data: pagos, isLoading, error } = useQuery({
+  const { data: pagos, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["tesoreria", hoy],
     queryFn: async () => {
       const { data, error: err } = await supabase
@@ -158,9 +158,27 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
     return m;
   }, [saldos, pagos]);
 
+  // De qué cuenta sale el pago: la elige tesorería al pagar (7-dic-2026,
+  // Laura: "quitar la parte en que Laura selecciona la cuenta bancaria, eso lo
+  // hace Delia cuando hace los pagos").
+  const elegirCuenta = useMutation({
+    mutationFn: async ({ id, cuentaId }: { id: string; cuentaId: string | null }) => {
+      const { error: err } = await supabase.from("pagos_programados").update({ cuenta_id: cuentaId }).eq("id", id).eq("estatus", "pendiente");
+      if (err) throw err;
+    },
+    onSuccess: () => {
+      for (const k of [["tesoreria"], ["pagos-programados"]]) queryClient.invalidateQueries({ queryKey: k });
+    },
+    onError: (e: Error) => setAviso(e.message),
+  });
+  const opcionesCuenta = (empresaId: string) => (cuentas ?? []).filter((c) => c.empresa_id === empresaId).map((c) => ({ id: c.id, texto: cuentaTexto.get(c.id) ?? c.banco }));
+
   const marcar = useMutation({
     mutationFn: async ({ p, pagado }: { p: PagoVista; pagado: boolean }) => {
       let referencia: string | null = p.referencia;
+      if (pagado && p.metodo !== "efectivo" && !p.cuenta_id) {
+        throw new Error(`Elige primero de qué cuenta sale el pago a ${p.beneficiario}.`);
+      }
       if (pagado) {
         const r = window.prompt(`Marcar como pagado ${moneda(Number(p.monto))} a ${p.beneficiario}.\nReferencia del banco (opcional):`, p.referencia ?? "");
         if (r === null) return false;
@@ -278,7 +296,24 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
         {!isLoading && empresas.length === 0 && <p className="text-sm text-slate-400">Sin saldos ni pagos para hoy.</p>}
       </div>
 
-      {error && <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{(error as Error).message}</p>}
+      {error && (
+        <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {/failed to fetch|load failed|networkerror/i.test((error as Error).message)
+            ? "Se perdió la conexión al cargar los pagos (internet o la computadora en reposo). "
+            : `${(error as Error).message} `}
+          <button
+            type="button"
+            disabled={isFetching}
+            onClick={() => {
+              void refetch();
+              void recargarSaldos();
+            }}
+            className="font-medium underline"
+          >
+            {isFetching ? "Cargando…" : "Reintentar"}
+          </button>
+        </p>
+      )}
       {aviso && <p className={`mb-3 text-xs ${aviso.startsWith("Pago") ? "text-emerald-800" : "text-red-700"}`}>{aviso}</p>}
 
       {compacto ? (
@@ -306,10 +341,12 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
             nombreEmpresa={nombreEmpresa}
             hoy={hoy}
             saldos={saldoPorCuenta}
+            onAsignar={(id, cuentaId) => elegirCuenta.mutate({ id, cuentaId })}
+            ocupado={elegirCuenta.isPending}
           />
-          <Seccion id="por-pagar" titulo="Por pagar hoy" grupos={porEmpresa(pendientes)} vacio="No hay pagos pendientes para hoy." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending} />} />
-          <Seccion titulo="Pagados hoy" grupos={porEmpresa(pagadosHoy)} vacio="Todavía no se marca ningún pago hoy." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending} />} />
-          <Seccion titulo="Programados a pago para después" grupos={porEmpresa(proximos)} vacio="Dirección no ha programado pagos para los próximos días." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending} />} />
+          <Seccion id="por-pagar" titulo="Por pagar hoy" grupos={porEmpresa(pendientes)} vacio="No hay pagos pendientes para hoy." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} cuentas={opcionesCuenta(p.empresa_id)} onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending || elegirCuenta.isPending} />} />
+          <Seccion titulo="Pagados hoy" grupos={porEmpresa(pagadosHoy)} vacio="Todavía no se marca ningún pago hoy." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} cuentas={opcionesCuenta(p.empresa_id)} onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending || elegirCuenta.isPending} />} />
+          <Seccion titulo="Programados a pago para después" grupos={porEmpresa(proximos)} vacio="Dirección no ha programado pagos para los próximos días." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} cuentas={opcionesCuenta(p.empresa_id)} onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending || elegirCuenta.isPending} />} />
           <ConfirmarPagos
             metodo="transferencia"
             id="confirmar-transferencias"
@@ -346,7 +383,7 @@ function Seccion({ id, titulo, grupos, vacio, render }: { id?: string; titulo: s
   );
 }
 
-function FilaPago({ p, cuenta, hoy, onMarcar, onRegresado, ocupado }: { p: PagoVista; cuenta: string | null; hoy: string; onMarcar: (pagado: boolean) => void; onRegresado: (mensaje: string) => void; ocupado: boolean }) {
+function FilaPago({ p, cuenta, cuentas, onCuenta, hoy, onMarcar, onRegresado, ocupado }: { p: PagoVista; cuenta: string | null; cuentas: { id: string; texto: string }[]; onCuenta: (cuentaId: string | null) => void; hoy: string; onMarcar: (pagado: boolean) => void; onRegresado: (mensaje: string) => void; ocupado: boolean }) {
   const vencido = p.estatus === "pendiente" && p.fecha_programada < hoy;
   const forma = formaDePago(p.tipo_pago_backoffice);
   const desglose = desgloseIvaPago(Number(p.monto), p.oc_total, p.oc_iva);
@@ -393,14 +430,28 @@ function FilaPago({ p, cuenta, hoy, onMarcar, onRegresado, ocupado }: { p: PagoV
       <td className="whitespace-nowrap px-3 py-2 align-top text-xs text-slate-500">
         {p.metodo === "efectivo" ? (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">efectivo</span>
+        ) : p.estatus === "pendiente" ? (
+          <select
+            value={p.cuenta_id ?? ""}
+            disabled={ocupado}
+            onChange={(e) => onCuenta(e.target.value || null)}
+            className={`max-w-[11rem] rounded border px-1.5 py-0.5 text-xs ${p.cuenta_id ? "border-slate-300 text-slate-800" : "border-amber-400 bg-amber-50 text-amber-800"}`}
+            title="Cuenta bancaria de la que sale este pago (la eliges tú al pagar)"
+            aria-label={`Cuenta de la que sale el pago a ${p.beneficiario}`}
+          >
+            <option value="">¿De qué cuenta sale?</option>
+            {cuentas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.texto}
+              </option>
+            ))}
+          </select>
         ) : cuenta ? (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-800" title="Cuenta bancaria de la que sale este pago">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-800" title="Cuenta bancaria de la que salió este pago">
             desde {cuenta}
           </span>
         ) : (
-          <a href="#cuentas-cargo" className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800" title="Dirección todavía no dice de qué cuenta sale; se define en Programación de pagos">
-            cuenta por definir
-          </a>
+          <span className="text-slate-400">sin cuenta</span>
         )}
         <div className={vencido ? "text-red-700" : ""}>{vencido ? `vencido ${p.fecha_programada}` : p.fecha_programada}</div>
         {p.estatus === "pagado" && p.referencia && <div>ref. {p.referencia}</div>}

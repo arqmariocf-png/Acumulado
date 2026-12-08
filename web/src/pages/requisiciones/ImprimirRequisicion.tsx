@@ -29,7 +29,7 @@ export function BotonImprimirRequisicion({ requisicionId, modo, etiqueta, classN
     try {
       const [req, lineas, eventos, entrega] = await Promise.all([
         supabase.from("requisiciones").select("folio, fecha, estado, comentario, solicitante_nombre, empresas(nombre, codigo, rfc), proyectos(nombre)").eq("id", requisicionId).maybeSingle(),
-        supabase.from("requisicion_lineas").select("id, cantidad_solicitada, unidad_medida, descripcion, productos(nombre)").eq("requisicion_id", requisicionId).order("created_at"),
+        supabase.from("requisicion_lineas").select("id, cantidad_solicitada, unidad_medida, descripcion, productos(nombre)").eq("requisicion_id", requisicionId).is("cancelada_en", null).order("created_at"),
         supabase.from("requisicion_linea_eventos").select("id, requisicion_linea_id, tipo, cantidad, nota, created_by, created_by_nombre, created_at").eq("requisicion_id", requisicionId),
         supabase.from("v_requisicion_linea_entrega").select("requisicion_linea_id, comprado, oc_bodega, oc_obra").eq("requisicion_id", requisicionId),
       ]);

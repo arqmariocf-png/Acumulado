@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { esObraActiva, obrasParaOv, useObrasActivasOv } from "../../components/ObraDeOv";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { SelectorEmpresa } from "../../components/SelectorEmpresa";
@@ -110,6 +111,11 @@ export function EditorOrden({
   const [partidaBuscando, setPartidaBuscando] = useState<number | null>(null);
   const opcionesContraparte = filtrarContrapartes(catalogo.data?.contrapartes ?? [], enc.contraparte, 40).filter((c) => normalizarBusqueda(c.nombre) !== normalizarBusqueda(enc.contraparte) || enc.contraparte === "");
   const opcionesObra = filtrarObras(catalogo.data?.obras ?? [], enc.proyecto);
+  // OV: la obra se elige de las obras activas para que la venta quede ligada
+  // a ella (7-dic-2026, Mario: "vincular la orden de venta con los proyectos activos").
+  const obrasActivas = useObrasActivasOv(tipo === "OV");
+  const opcionesObraOv = obrasParaOv(obrasActivas.data ?? [], enc.empresaId, enc.proyecto);
+  const ovSinObra = tipo === "OV" && !!enc.proyecto.trim() && !!obrasActivas.data && !esObraActiva(obrasActivas.data, enc.proyecto);
   // Con proveedor elegido solo se ven SUS partidas (Mario, 15-oct-2026: "para
   // no ver todo el universo"); la casilla abre las de todos.
   const [todosProveedores, setTodosProveedores] = useState(false);
@@ -235,11 +241,16 @@ export function EditorOrden({
               <CampoBuscador
                 value={enc.proyecto}
                 onChange={(v) => setEnc({ ...enc, proyecto: v })}
-                opciones={opcionesObra.map((o) => ({ clave: o.nombre, titulo: o.nombre, detalle: [o.veces ? `${o.veces} partidas en órdenes` : "proyecto dado de alta", o.ultima ? `última ${fechaCortaCatalogo(o.ultima)}` : null].filter(Boolean).join(" · ") }))}
+                opciones={
+                  tipo === "OV"
+                    ? opcionesObraOv.map((o) => ({ clave: o.nombre, titulo: o.nombre, detalle: [o.empresa, o.cliente].filter(Boolean).join(" · ") }))
+                    : opcionesObra.map((o) => ({ clave: o.nombre, titulo: o.nombre, detalle: [o.veces ? `${o.veces} partidas en órdenes` : "proyecto dado de alta", o.ultima ? `última ${fechaCortaCatalogo(o.ultima)}` : null].filter(Boolean).join(" · ") }))
+                }
                 onElegir={(o) => setEnc({ ...enc, proyecto: o })}
-                placeholder="Busca la obra"
+                placeholder={tipo === "OV" ? "Busca la obra activa" : "Busca la obra"}
                 className={`mt-1 ${campo}`}
               />
+              {ovSinObra && <span className="mt-0.5 block text-[11px] text-amber-700">No es una obra activa: elige una de la lista para que la venta cuente como ingreso de esa obra.</span>}
             </label>
             <label className="text-xs text-slate-600">
               Fecha

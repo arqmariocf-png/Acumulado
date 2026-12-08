@@ -1,8 +1,8 @@
 // "De qué cuenta sale cada pago" (9-nov-2026, Mario: "en programación de
 // pagos necesito un apartado visible para tesorería (Delia) para ver a qué
-// cuenta se va a pagar de manera específica"). Mismo bloque en Programación
-// de pagos (dirección asigna la cuenta a lo que no la tiene) y en Tesorería
-// (Delia ve por cuenta cuánto sale, contra el saldo del banco).
+// cuenta se va a pagar de manera específica"). Desde el 7-dic-2026 la cuenta
+// la elige tesorería (Delia) al pagar, en Tesorería: ahí asigna lo que no la
+// tiene y ve por cuenta cuánto sale contra el saldo del banco.
 import { Link } from "react-router-dom";
 import { moneda } from "../lib/saldosEmpresas";
 import { agruparPorCuenta, quedaEnCuenta, textoCuenta, type CuentaCargo, type PagoConCuenta } from "../lib/cuentaCargo";
@@ -40,7 +40,7 @@ export function CuentasDeCargo({
   fechasSaldo?: Map<string, { al: string | null; ultimo: string | null }>;
   /** Fecha contra la que se juzga si el estado de cuenta está viejo (hoy). */
   hoyFecha?: string;
-  /** Dirección asigna la cuenta a los pagos que no la tienen; sin esto solo se ve. */
+  /** Tesorería asigna la cuenta a los pagos que no la tienen; sin esto solo se ve. */
   onAsignar?: (pagoId: string, cuentaId: string) => void;
   ocupado?: boolean;
 }) {
@@ -118,8 +118,8 @@ export function CuentasDeCargo({
               <>
                 {" "}
                 ·{" "}
-                <Link to="/finanzas/pagos#cuenta-cargo" className="underline">
-                  dirección la define en Programación de pagos
+                <Link to="/finanzas/tesoreria#cuentas-cargo" className="underline">
+                  tesorería la elige al pagar
                 </Link>
               </>
             )}

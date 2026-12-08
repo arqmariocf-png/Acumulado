@@ -1658,6 +1658,28 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   rollback: Brenda (supervisora encargada de Olinia) bloqueada con el horario
   cerrado y pasa abierto; Fernanda tiene 17 enviadas de días anteriores y 0
   editables. Las de herramienta (SH-) no llevan horario.
+- **Cancelar requisiciones completas y por partida (8-dic-2026, Laura:
+  "puedes agregarme un botón para cancelar requerimientos completos y por
+  partida")** (`20261208090000`, aplicada como `cancelar_requisiciones_1_columnas`
+  y `_2_funciones`): cancelan admin, corporativo, dirección y empresa en su
+  alcance, o quien pidió mientras su requisición siga editable
+  (`fn_requisicion_puede_cancelar`); motivo obligatorio y push a quien pidió.
+  `fn_requisicion_linea_cancelar(linea, motivo)`: sin nada pedido, comprado ni
+  recibido la partida queda **cancelada** (`requisicion_lineas.cancelada_en/
+  _por/_por_nombre/_motivo`, `cantidad_cancelada`; no se borra) y sale del
+  avance (`fn_requisicion_linea_entrega_base` y `avance_resolucion_linea` la
+  filtran), de la impresión y del Excel por renglón; si ya tiene algo, se
+  cancela **solo lo que falta** (la cantidad baja a lo pedido/comprado/recibido
+  y queda nota en la bitácora). `fn_requisicion_cancelar(req, motivo)` hace lo
+  mismo con cada partida; si no queda ninguna activa, la requisición pasa a
+  'cancelada' (`requisiciones.cancelada_*`), si no, sigue con lo ya comprado o
+  recibido. Reactivar: `fn_requisicion_linea_reactivar` y
+  `fn_requisicion_reactivar` (solo admin/corporativo/dirección/empresa). En el
+  detalle: "Cancelar requisición" junto a Imprimir, "Cancelar" por partida,
+  partidas canceladas tachadas con "Reactivar" y aviso rojo de requisición
+  cancelada (`lib/cancelarRequisicion.ts`, con pruebas). Probado en rollback
+  como Laura con la #218 (partida, completa, recorte de una pedida) y Alma
+  bloqueada.
 - **Aviso privado de requisiciones nuevas (4-dic-2026, Mario: "avísame cuando
   entren requisiciones para irlas revisando en modo oculto")**
   (`20261204090000`, aplicada como `avisos_privados_requisiciones`): tabla
@@ -3166,6 +3188,65 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   flujo de efectivo proyectado, reporte sin operaciones entre empresas,
   presupuesto anual contra real, cierre de mes, historial de cambios de cifras,
   validar altas (RFC, nombres parecidos) y aviso de cuenta sin estado de cuenta.
+- **OV ligada a su obra y fusión de obras repetidas (7-dic-2026, Mario: "hay
+  que vincular la orden de venta con los proyectos activos"; "dale la
+  posibilidad solo a Laura de fusionar proyectos que son los mismos pero con
+  diferente nombre")** (`20261207120000`, aplicada en 7 partes
+  `ov_obra_y_fusion_obras_1_alias_ov` … `_7_regenerar_al_fusionar`):
+  (1) `ordenes_venta.proyecto_id` (+ `proyecto_ligado_en/_por` = ligada a mano):
+  trigger `ordenes_venta_proyecto_antes` la resuelve por nombre con
+  `fn_obra_por_nombre(empresa, texto)` (misma organización, primero misma
+  empresa y activas); 972 de 986 OV quedaron ligadas al aplicarla.
+  `fn_ov_ligar_proyecto(ov, obra|null)` la fija a mano (la sincronización ya no
+  la mueve; una OV de aquí a la que le cambian la obra vuelve a resolverse
+  sola). `fn_obras_activas_ov()` = obras activas no privadas para elegir. En
+  `/ordenes` (ventas) la columna Obra dice "✓ obra" / "sin obra" con
+  "ligar/cambiar" (`components/ObraDeOv.tsx`: `CeldaObraOv`,
+  `useObrasActivasOv`, `obrasParaOv`); en el editor de una OV la obra se
+  busca entre las activas y avisa si no es una. `fn_fisico_financiero` trae
+  `ventas_num/_subtotal/_total` por obra (columna "Vendido (OV)" en
+  `/obras/estimaciones`, liga a las OV). (2) **Alias de nombre**:
+  `proyecto_alias` (grupo, clave normalizada → obra) y `fn_obra_clave(texto)`
+  reemplazó a `normalizar_texto_sql()` sobre el texto de la orden en
+  fn_avance_financiero_real/_detalle/_pendientes, fn_fisico_financiero,
+  fn_obra_gasto_backoffice, fn_obra_ordenes y fn_volteo_backoffice. **Es
+  inmutable con los alias escritos como literales** y
+  `fn_obra_clave_regenerar()` la reescribe al fusionar, deshacer o renombrar
+  una obra con alias (trigger `proyectos_alias_renombre`): la versión que
+  buscaba en la tabla por renglón llevó el detalle del avance financiero de 4 a
+  25 s. **Cruce nuevo de órdenes o mano de obra con la obra por nombre →
+  `fn_obra_clave(texto) = normalizar_texto_sql(p.nombre)`.** (3) **Fusión**:
+  Administración › Catálogos › **Obras repetidas** (`/catalogos/fusion-obras`,
+  `pages/catalogos/FusionObras.tsx`, `lib/fusionObras.ts` con pruebas; liga
+  desde Duplicados y fusiones): parejas parecidas por trigramas en la misma
+  empresa (`fn_proyectos_para_fusion(umbral)` con OC/OV/requisiciones por obra
+  y alias), radio conservar + "es la misma", fusión a mano e historial con
+  Deshacer. `fn_proyectos_fusionar(destino, origenes[], nota)` (solo misma
+  empresa, máximo 20) mueve TODA llave a `proyectos` (descubiertas en
+  `pg_constraint` por `fn_proyectos_refs()`, renglón por renglón; lo que choca
+  con un único del destino —contrato, costeo, encargado repetido— se queda en
+  la vieja y se anota en `no_movidos`), deja el nombre viejo como alias (y
+  repunta los alias de la vieja) y desactiva la vieja (sus tableros ya pasaron
+  al destino, que queda con dos). `fn_proyectos_fusion_deshacer(id)` regresa
+  cada renglón por su id. Bitácora `proyectos_fusiones` (frontera,
+  espectador, director_general, solo_consulta). `fn_proyectos_desde_backoffice`
+  no recrea una obra cuyo nombre es alias. **Solo** `auth_fusiona_proyectos()` =
+  director general o permiso por persona **'fusion_proyectos'** (en el check de
+  `permisos_modulo`; dado por SQL a Laura Orta). Probado en producción en
+  rollback como Laura: dos de nombre distinto (OC 169 + 56 = 225 por alias, 13
+  OV movidas, deshacer regresa todo) y Alma bloqueada.
+- **CFE (7-dic-2026, Mario mandó la tabla)**: IA-OS-0065, IA-OC-0097/0100/0101/
+  0220/0221 e IA-OS-0242 (CSC, fuente acumulado) pasaron de "BBVA Puebla" a
+  "CFE" por SQL; la IA-OC-1117 ya era de CFE.
+- **La cuenta de cargo la elige tesorería (7-dic-2026, Laura: "quitar la parte
+  en que Laura selecciona la cuenta bancaria, eso lo hace Delia cuando hace los
+  pagos")**: Programación de pagos ya no pide cuenta (ni por OC ni en el lote:
+  `fn_oc_programar_pago` con `p_cuenta_id` null; se quitó el bloque "De qué
+  cuenta sale cada pago" de Programación). En Tesorería cada pago pendiente que
+  no es efectivo trae el selector "¿De qué cuenta sale?" (update a
+  `pagos_programados.cuenta_id`; corporativo ya escribía) y el bloque de
+  cuentas deja asignar lo que no la tiene; "Pagado" pide la cuenta primero.
+  Supersede lo del 9-nov (cuenta obligatoria al programar).
 - **Mover gastos de categoría en el avance financiero (2-dic-2026, Mario:
   "los gastos sí, directo del sistema, pero con la posibilidad de moverlos
   manualmente en su clasificación")** (`20261202100000`, aplicada como

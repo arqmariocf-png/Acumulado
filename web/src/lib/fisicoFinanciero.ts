@@ -85,6 +85,10 @@ export interface ContratoObra {
   gasto_iva_pagado: number;
   gasto_oc_sin_desglose: number;
   cobro: DocCobro[];
+  /** Órdenes de venta ligadas a la obra (ordenes_venta.proyecto_id), sin canceladas. */
+  ventas_num: number;
+  ventas_subtotal: number;
+  ventas_total: number;
 }
 
 const n = (x: unknown) => Number(x) || 0;
@@ -111,6 +115,9 @@ export function normalizarContrato(c: Record<string, unknown>): ContratoObra {
     gasto_iva: num("gasto_iva"),
     gasto_iva_pagado: num("gasto_iva_pagado"),
     gasto_oc_sin_desglose: num("gasto_oc_sin_desglose"),
+    ventas_num: num("ventas_num"),
+    ventas_subtotal: num("ventas_subtotal"),
+    ventas_total: num("ventas_total"),
     cobro: ((c.cobro as DocCobro[]) ?? []).map((d) => ({
       ...d,
       subtotal: d.subtotal == null ? null : n(d.subtotal),
