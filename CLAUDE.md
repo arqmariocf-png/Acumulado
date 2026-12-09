@@ -3319,6 +3319,31 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   Estimaciones (con IVA) y en el reporte físico-financiero. Ojo: la OV de CSC de
   Olinia ($5.96 M) va a "Consultoría, Supervisión, Urbanización y Laboratorio
   Consul", no a "Olinia": si es el mismo cliente, corregir el cliente en la ficha.
+- **Presupuesto de obra para Dirección General (9-dic-2026, Mario: "este
+  reporte tiene Laura de la obra, ¿puedes identificar y hacer este formato y
+  agregarle mis gráficas?"; PDF del presupuesto de Laura de
+  TPB-A60)** (`20261209100000`, aplicada como `presupuesto_obra_direccion`):
+  ficha del contrato › pestaña **"Presupuesto (Dirección) y reporte"**
+  (`pages/finanzas/PresupuestoDireccion.tsx`, también desde `/obras/*`).
+  Tabla `obra_presupuesto_conceptos` (obra, bloque libre —Comisión de venta,
+  Materiales…—, concepto, categoría del avance financiero, monto s/IVA,
+  `iva_tasa`, orden, notas; mismas policies que `obra_presupuesto`: admin,
+  dirección y empresa en su alcance; frontera, espectador, director_general,
+  solo_consulta). Trigger `obra_presupuesto_conceptos_despues` →
+  `fn_obra_presupuesto_desde_conceptos`: la suma por categoría ES el
+  `obra_presupuesto` de esa categoría (si no existía nace con los meses del
+  contrato). **No capturar la misma categoría en "Capturar presupuesto" y en
+  conceptos: los conceptos la pisan.** `obra_contratos.reporte_subtitulo /
+  _condiciones` ("Etiqueta: valor" por renglón) `/ _bases / _puntos` (uno por
+  renglón) `/ _firmas` ("Nombre | Puesto", hasta 4). "Imprimir reporte (PDF)"
+  arma `htmlPresupuestoObra` (`lib/presupuestoObraReporte.ts`, con pruebas):
+  hoja 1 = el formato de Laura (tarjetas venta/costo/utilidad/margen, barra "¿A
+  dónde se va el precio de venta?", resumen por bloque con IVA); hoja 2 = "Así
+  va la obra" (avance físico vs estimado, cobrado y gastado; presupuesto vs
+  gastado por categoría; curva acumulada mensual, con `fn_avance_financiero`);
+  hoja 3 = condiciones, bases, puntos y firmas. Cargado por SQL a nombre de
+  Laura para TPB-A60 (16 conceptos; indirectos $1 abajo del PDF, que
+  redondeaba $1 arriba). Almacén no ve nada (probado).
 - **CFE (7-dic-2026, Mario mandó la tabla)**: IA-OS-0065, IA-OC-0097/0100/0101/
   0220/0221 e IA-OS-0242 (CSC, fuente acumulado) pasaron de "BBVA Puebla" a
   "CFE" por SQL; la IA-OC-1117 ya era de CFE.

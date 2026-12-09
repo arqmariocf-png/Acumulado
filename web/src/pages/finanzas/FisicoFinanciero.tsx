@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { CifraOrigen } from "../../components/Origen";
+import { PresupuestoDireccion } from "./PresupuestoDireccion";
 import { descargarCsv } from "../../lib/descargarArchivo";
 import { leerPresupuestoPegado } from "../../lib/costeoObra";
 import { conceptosDesdeLibro, importeCatalogo, numeroCelda, revisarConcepto, type ConceptoCatalogo } from "../../lib/catalogoObraExcel";
@@ -270,7 +271,7 @@ function FilaTabla({ f, empresa, abrirFicha, verGasto, irACapturar }: { f: FilaF
 
 // ---------- Ficha del contrato ----------
 
-export type PestanaFicha = "contrato" | "convenios" | "facturas" | "catalogo";
+export type PestanaFicha = "contrato" | "convenios" | "facturas" | "catalogo" | "presupuesto";
 
 export function FichaContrato({ contrato, puedeCapturar, onCerrar, inicial = "contrato" }: { contrato: ContratoObra; puedeCapturar: boolean; onCerrar: () => void; inicial?: PestanaFicha }) {
   const [pestana, setPestana] = useState<PestanaFicha>(inicial);
@@ -298,6 +299,7 @@ export function FichaContrato({ contrato, puedeCapturar, onCerrar, inicial = "co
               ["convenios", `Convenios (${contrato.convenios.length})`],
               ["facturas", `Facturas y estimaciones (${contrato.cobro.length})`],
               ["catalogo", `Catálogo y avance (${contrato.catalogo_conceptos})`],
+              ["presupuesto", "Presupuesto (Dirección) y reporte"],
             ] as [PestanaFicha, string][]
           ).map(([k, t]) => (
             <button key={k} type="button" onClick={() => setPestana(k)} className={`rounded-md px-3 py-1 ${pestana === k ? "bg-white font-semibold shadow-sm" : "text-slate-600"}`}>
@@ -309,6 +311,7 @@ export function FichaContrato({ contrato, puedeCapturar, onCerrar, inicial = "co
         {pestana === "convenios" && <Convenios contrato={contrato} puede={puedeCapturar} />}
         {pestana === "facturas" && <Facturas contrato={contrato} puede={puedeCapturar} />}
         {pestana === "catalogo" && <Catalogo contrato={contrato} puede={puedeCapturar} />}
+        {pestana === "presupuesto" && <PresupuestoDireccion contrato={contrato} puede={puedeCapturar} />}
       </div>
     </div>
   );
