@@ -3306,6 +3306,19 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   a mano la que se conserva y las marcadas quedan fijas arriba aunque cambie la
   búsqueda (`listaFusionMano`). Probado como Laura en rollback: "Refuerzo
   estructural AUDI" (MCF) → "Structural Reinforcement in TPB-A60" (ERG).
+- **Estimaciones: OV del cliente y por cobrar del contrato (9-dic-2026, Laura:
+  "el total de OV sin IVA debe de ser solo de la empresa y cliente que se
+  selecciona, no todas, y el por cobrar con IVA debe de salir del monto
+  contratado − lo cobrado")**: `fn_fisico_financiero` (`20261209090000`, aplicada
+  como `fisico_financiero_ov_del_cliente`) suma en `ventas_*` solo las OV de la
+  empresa que contrata y a su cliente (por `fn_proveedor_clave` del nombre, o la
+  empresa del grupo si `cliente_empresa_id`; sin cliente en la ficha, toda OV de
+  esa empresa): ya no entran las inter empresa (Aperiódicos Cubiertas: $272,531
+  de AEP/CSC a Ergodinova → $0). **Por cobrar = contratado − cobrado** en el
+  mismo modo (`porCobrarContrato` en `lib/fisicoFinanciero.ts`, con prueba), en
+  Estimaciones (con IVA) y en el reporte físico-financiero. Ojo: la OV de CSC de
+  Olinia ($5.96 M) va a "Consultoría, Supervisión, Urbanización y Laboratorio
+  Consul", no a "Olinia": si es el mismo cliente, corregir el cliente en la ficha.
 - **CFE (7-dic-2026, Mario mandó la tabla)**: IA-OS-0065, IA-OC-0097/0100/0101/
   0220/0221 e IA-OS-0242 (CSC, fuente acumulado) pasaron de "BBVA Puebla" a
   "CFE" por SQL; la IA-OC-1117 ya era de CFE.
