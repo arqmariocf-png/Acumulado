@@ -234,6 +234,11 @@ export interface FilaFF {
   semaforoGasto: Semaforo;
 }
 
+/** Lo que falta cobrar del contrato: contratado − cobrado (en el mismo modo, con o sin IVA). */
+export function porCobrarContrato(contratado: number, cobrado: number): number {
+  return r2(Math.max(contratado - cobrado, 0));
+}
+
 /** Una fila del reporte en el modo elegido. */
 export function filaFisicoFinanciero(e: EntradaFila, modo: ModoIva): FilaFF {
   const c = e.contrato;
@@ -247,7 +252,6 @@ export function filaFisicoFinanciero(e: EntradaFila, modo: ModoIva): FilaFF {
   let estCon = 0;
   let cobradoSin = 0;
   let cobradoCon = 0;
-  let exigible = 0;
   let retenciones = 0;
   let ivaEstimado = false;
   for (const d of c.cobro) {
@@ -258,11 +262,11 @@ export function filaFisicoFinanciero(e: EntradaFila, modo: ModoIva): FilaFF {
     retenciones += i.retenciones;
     cobradoCon += d.cobrado;
     cobradoSin += i.total > 0 ? d.cobrado * (i.subtotal / i.total) : 0;
-    exigible += Math.max(i.total - d.cobrado - d.retenido, 0);
   }
   const estimado = r2(con ? estCon : estSin);
   const cobrado = r2(con ? cobradoCon : cobradoSin);
-  const porCobrar = r2(con ? exigible : Math.max(estSin - cobradoSin, 0));
+  // 9-dic-2026, Laura: "el por cobrar debe salir del monto contratado − lo cobrado".
+  const porCobrar = porCobrarContrato(contratado, cobrado);
 
   // IVA del gasto: el de cada OC (la mano de obra no lleva). El presupuesto
   // con IVA usa la misma proporción de lo gastado.

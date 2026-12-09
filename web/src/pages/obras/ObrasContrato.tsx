@@ -8,6 +8,7 @@ import {
   TIPOS_CONTRATO,
   avanceFisico,
   importesDoc,
+  porCobrarContrato,
   montoContratado,
   normalizarContrato,
   type ContratoObra,
@@ -109,13 +110,15 @@ export function ObrasContrato({ modo }: { modo: ModoObras }) {
         const fis = avanceFisico(c, null);
         let estimado = 0;
         let cobrado = 0;
-        let porCobrar = 0;
+        let cobradoConIva = 0;
         for (const d of c.cobro) {
           const i = importesDoc(d, c.iva_tasa);
           estimado += i.subtotal;
           cobrado += i.total > 0 ? d.cobrado * (i.subtotal / i.total) : 0;
-          porCobrar += Math.max(i.total - d.cobrado - d.retenido, 0);
+          cobradoConIva += d.cobrado;
         }
+        // Por cobrar con IVA = contratado con IVA − lo cobrado (Laura, 9-dic-2026).
+        const porCobrar = porCobrarContrato(m.total, cobradoConIva);
         return { c, m, fis, estimado, cobrado, porCobrar };
       })
       .sort((a, b) => b.m.subtotal - a.m.subtotal || a.c.nombre.localeCompare(b.c.nombre, "es"));
@@ -223,7 +226,7 @@ export function ObrasContrato({ modo }: { modo: ModoObras }) {
                     <>
                       <td className="px-2 py-2 text-right tabular-nums">
                         {c.ventas_num ? (
-                          <Link to={`/ordenes?tipo=OV&buscar=${encodeURIComponent(c.nombre)}&backoffice=1`} className="text-sky-700 underline decoration-dotted" title="ver las órdenes de venta de la obra">
+                          <Link to={`/ordenes?tipo=OV&buscar=${encodeURIComponent(c.nombre)}&backoffice=1`} className="text-sky-700 underline decoration-dotted" title={`solo las OV de ${codigo.get(c.empresa_id) ?? "la empresa"} a ${c.cliente_nombre || "su cliente"} (sin las de otras empresas del grupo)`}>
                             {dinero(c.ventas_subtotal)} <span className="text-[11px] text-slate-500">({c.ventas_num})</span>
                           </Link>
                         ) : (

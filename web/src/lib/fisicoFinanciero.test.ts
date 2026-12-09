@@ -84,7 +84,7 @@ test("fila del reporte sin IVA y con IVA", () => {
   assert.equal(sin.estimado, 300_000);
   assert.equal(sin.estimadoPct, 30);
   assert.equal(sin.cobrado, 150_000);
-  assert.equal(sin.porCobrar, 150_000);
+  assert.equal(sin.porCobrar, 850_000);
   assert.equal(sin.porEstimar, 200_000);
   assert.equal(sin.semaforoCobro, "atrasado");
   assert.equal(sin.gastadoPct, 50);
@@ -98,7 +98,7 @@ test("fila del reporte sin IVA y con IVA", () => {
   assert.equal(con.valorAvanzado, 580_000);
   assert.equal(con.estimado, 348_000);
   assert.equal(con.cobrado, 174_000);
-  assert.equal(con.porCobrar, 174_000);
+  assert.equal(con.porCobrar, 986_000);
   // IVA real del gasto (12 % porque la mano de obra no lleva).
   assert.equal(con.gastado, 448_000);
   assert.equal(con.pagado, 332_000);
