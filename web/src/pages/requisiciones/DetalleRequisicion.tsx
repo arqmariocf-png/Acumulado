@@ -11,6 +11,8 @@ import { ETIQUETA_SEGUIMIENTO, avancePartidas, puedeMarcarEvento, seguimientoLin
 import { puedeAutorizarHorario, requisicionEditable, type HorarioRequisiciones } from "../../lib/horarioRequisiciones";
 import { SeguimientoLinea } from "./SeguimientoLinea";
 import { BotonImprimirRequisicion } from "./ImprimirRequisicion";
+import { AdjuntosRequisicion, useAdjuntosRequisicion } from "./AdjuntosRequisicion";
+import { conteoPorLinea } from "../../lib/adjuntosRequisicion";
 import { TextoConEnlaces } from "../../components/TextoConEnlaces";
 import { pedirMotivo, puedeCancelarRequisicion, puedeReactivarRequisicion, textoCancelacion, textoCancelacionPartida, type ResultadoCancelacion } from "../../lib/cancelarRequisicion";
 
@@ -119,6 +121,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
     onError: (e: Error) => setAviso(e.message),
   });
 
+  const { data: adjuntosReq } = useAdjuntosRequisicion(requisicionId);
   const { data, isLoading, error } = useQuery({
     queryKey: ["requisicion-detalle", requisicionId],
     queryFn: async () => {
@@ -289,6 +292,8 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
     onError: (e: Error) => setAviso(e.message),
   });
 
+  const referenciasPorLinea = conteoPorLinea(adjuntosReq ?? []);
+
   if (isLoading) return <p className="px-3 py-2 text-xs text-slate-500">Cargando renglones…</p>;
   if (error) return <p className="px-3 py-2 text-xs text-red-600">No se pudieron cargar los renglones: {(error as Error).message}</p>;
   if (!data) return null;
@@ -348,6 +353,10 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
           )}
         </div>
       )}
+      <AdjuntosRequisicion
+        requisicionId={requisicionId}
+        lineas={data.lineas.filter((l) => !l.cancelada_en).map((l) => ({ id: l.id, texto: `${l.productos?.nombre ?? l.descripcion ?? "Renglón"} (${l.cantidad_solicitada} ${l.unidad_medida})` }))}
+      />
       {segs.length > 0 && (
         <div className="mb-2 rounded border border-slate-200 bg-white px-3 py-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -394,6 +403,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
               <FilaLinea
                 key={l.id}
                 requisicionId={requisicionId}
+                referencias={referenciasPorLinea.get(l.id) ?? 0}
                 seguimiento={seg}
                 eventos={eventosLinea}
                 puedeMarcar={puedeMarcar}
@@ -519,6 +529,7 @@ export function DetalleRequisicion({ requisicionId, solicitadoPor, estado, etapa
 
 interface FilaLineaProps {
   requisicionId: string;
+  referencias: number;
   seguimiento: Seguimiento;
   eventos: EventoLinea[];
   puedeMarcar: boolean;
@@ -544,7 +555,7 @@ interface FilaLineaProps {
   onListo: (folio: string) => void;
 }
 
-function FilaLinea({ requisicionId, seguimiento, eventos, puedeMarcar, puede, seguimientoTipo, onSeguimiento, linea, avance, falta, resuelto, puedeComprar, puedeEditar, editando, abierta, onEditar, onGuardar, onQuitar, puedeCancelar, onCancelar, onReactivar, onComprar, onSurtir, onListo }: FilaLineaProps) {
+function FilaLinea({ requisicionId, referencias, seguimiento, eventos, puedeMarcar, puede, seguimientoTipo, onSeguimiento, linea, avance, falta, resuelto, puedeComprar, puedeEditar, editando, abierta, onEditar, onGuardar, onQuitar, puedeCancelar, onCancelar, onReactivar, onComprar, onSurtir, onListo }: FilaLineaProps) {
   const [descripcion, setDescripcion] = useState(linea.descripcion ?? "");
   const [cantidad, setCantidad] = useState(String(linea.cantidad_solicitada));
   const [unidad, setUnidad] = useState(linea.unidad_medida);
@@ -618,6 +629,11 @@ function FilaLinea({ requisicionId, seguimiento, eventos, puedeMarcar, puede, se
             <td className="py-1.5 pr-2 text-slate-800">
               {linea.productos?.nombre ?? linea.descripcion}
               {linea.productos && <span className="ml-1 text-slate-400">({linea.productos.sku})</span>}
+              {referencias > 0 && (
+                <a href={`#referencias-${requisicionId}`} className="ml-1 whitespace-nowrap text-[10px] text-sky-700 underline" title="Ver la foto o documento de referencia">
+                  📎 {referencias} {referencias === 1 ? "referencia" : "referencias"}
+                </a>
+              )}
             </td>
             <td className="py-1.5 pr-2 text-right tabular-nums">
               {linea.cantidad_solicitada} {linea.unidad_medida}

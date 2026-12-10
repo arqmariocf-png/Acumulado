@@ -12,6 +12,7 @@ export const FUENTES_ARCHIVO = {
   plano: { funcion: "proyecto-archivos", param: "planoId", titulo: "Plano" },
   pago: { funcion: "pagos-comprobante", param: "id", titulo: "Comprobante de pago" },
   cotizacion: { funcion: "requisiciones-cotizacion", param: "id", titulo: "Cotización" },
+  requisicion: { funcion: "requisiciones-adjuntos", param: "id", titulo: "Referencia de la requisición" },
   gasto: { funcion: "gastos-comprobar", param: "id", titulo: "Comprobante de gasto" },
   cxc: { funcion: "cxc-archivos", param: "id", titulo: "Estado de cuenta de clientes" },
   // Factura timbrada en factura.com (23-nov-2026): id = <factura_id> (PDF) o <factura_id>:xml.
