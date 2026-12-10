@@ -58,6 +58,7 @@ const MensajeSemana = lazy(() => import("./pages/admin/MensajeSemana").then((m) 
 const PlanSistemaPagina = lazy(() => import("./pages/admin/PlanSistemaPagina").then((m) => ({ default: m.PlanSistemaPagina })));
 const RespaldoDropbox = lazy(() => import("./pages/admin/RespaldoDropbox").then((m) => ({ default: m.RespaldoDropbox })));
 const Almacenamiento = lazy(() => import("./pages/admin/Almacenamiento").then((m) => ({ default: m.Almacenamiento })));
+const HorasExtra = lazy(() => import("./pages/rh/HorasExtra").then((m) => ({ default: m.HorasExtra })));
 const Vacaciones = lazy(() => import("./pages/rh/Vacaciones").then((m) => ({ default: m.Vacaciones })));
 const ConteoInventario = lazy(() => import("./pages/inventario/ConteoInventario").then((m) => ({ default: m.ConteoInventario })));
 const TableroConteo = lazy(() => import("./pages/inventario/TableroConteo").then((m) => ({ default: m.TableroConteo })));
@@ -190,6 +191,8 @@ function Enrutador() {
           </Route>
           {/* Vacaciones y permisos (3-nov-2026): cualquiera con expediente pide; jefe/RH se deciden en la base. */}
           <Route path="/vacaciones" element={<Vacaciones />} />
+          {/* Horas extra (10-dic-2026): cualquiera marca lo que le liberaron; liberar y validar lo decide la base (fn_hx_*). */}
+          <Route path="/horas-extra" element={<HorasExtra />} />
           <Route path="/inventario/conteo" element={<ConteoInventario />} />
           <Route element={<ProtectedRoute roles={["almacen", "corporativo", "direccion"]} />}>
             <Route path="/almacen/conteo-tablero" element={<TableroConteo />} />

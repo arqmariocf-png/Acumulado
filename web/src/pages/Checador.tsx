@@ -9,6 +9,7 @@ import { pendientesPorEnviar, yaRegistrada } from "../lib/marcasPendientes";
 import { CamaraSelfie } from "../components/CamaraSelfie";
 import { rutaVerArchivo } from "../lib/verArchivo";
 import { estadoChecador, fechaLocal } from "../lib/reporteChecador";
+import { AvisoHorasExtra } from "../components/AvisoHorasExtra";
 
 /** La foto tomada se respalda en sessionStorage (ya comprimida, ~100-200 KB)
  * para sobrevivir a que el navegador recargue la página mientras se pide
@@ -479,6 +480,7 @@ export function Checador() {
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="mb-4 text-xl font-semibold text-slate-900">Checador</h1>
+      <AvisoHorasExtra />
 
       {!enLinea && (
         <p className="mb-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

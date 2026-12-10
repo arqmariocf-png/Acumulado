@@ -109,6 +109,10 @@ test("resumen, CSV y HTML", () => {
   const csv = csvTiempos(ordenarPersonas(d.personas));
   assert.match(csv.split("\n")[0], /^Nombre,Puesto,Empresa/);
   assert.match(csv, /Beto,.*,rojo$/m);
+  const conExtra = csvTiempos(ordenarPersonas(d.personas), new Map([["p1", { aprobadas: 3.5, porValidar: 1 }]]));
+  assert.match(conExtra.split("\n")[0], /Horas extra aprobadas,Horas extra por validar$/);
+  assert.match(conExtra, /Ana,.*,3\.50,1\.00$/m);
+  assert.match(conExtra, /Beto,.*,rojo,0\.00,0\.00$/m);
   assert.deepEqual(detalleDe(d, "p1").map((x) => x.fecha), ["2026-10-01", "2026-10-02"]);
   const det = csvDetalle(d);
   assert.match(det, /Ana,2026-10-01,jue,08:40,,,,,,40,0,0/);

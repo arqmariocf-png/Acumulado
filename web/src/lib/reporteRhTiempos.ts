@@ -201,14 +201,29 @@ function csvCelda(v: string | number | null | undefined): string {
 
 export const COLUMNAS_CSV_TIEMPOS = ["Nombre", "Puesto", "Empresa", "Jornada", "Días hábiles", "Días con entrada", "Faltas", "Retardos", "Min. de retardo", "Entrada prom.", "Salida prom.", "Horas activas", "Horas esperadas", "Diferencia", "Horas por día", "Días sin salida", "Comida prom. (min)", "Marcas manuales", "Ubicación frecuente", "Semáforo"];
 
-export function csvTiempos(lista: PersonaTiempos[]): string {
-  const filas = lista.map((p) => [
-    p.nombre, p.puesto, p.empresa, `${p.jornada} ${p.hora_entrada}`, p.habiles, p.dias_con_entrada, p.faltas, p.retardos, p.retardo_min_total,
-    p.entrada_prom, p.salida_prom, (p.minutos_total / 60).toFixed(2), (p.minutos_esperados / 60).toFixed(2),
-    diferenciaHoras(p) == null ? "" : (diferenciaHoras(p)! / 60).toFixed(2), minutosPorDia(p) == null ? "" : (minutosPorDia(p)! / 60).toFixed(2),
-    p.dias_sin_salida, p.comida_prom_min, p.manuales, p.ubicacion, semaforoPersona(p).s,
-  ]);
-  return [COLUMNAS_CSV_TIEMPOS, ...filas].map((f) => f.map(csvCelda).join(",")).join("\n");
+/** Horas extra (10-dic-2026): van aparte de las regulares; con el mapa, el CSV
+ * suma las columnas "Horas extra aprobadas" y "Horas extra por validar". */
+export interface HorasExtraPersona {
+  aprobadas: number;
+  porValidar: number;
+}
+
+export function csvTiempos(lista: PersonaTiempos[], extra?: Map<string, HorasExtraPersona>): string {
+  const filas = lista.map((p) => {
+    const base: (string | number | null)[] = [
+      p.nombre, p.puesto, p.empresa, `${p.jornada} ${p.hora_entrada}`, p.habiles, p.dias_con_entrada, p.faltas, p.retardos, p.retardo_min_total,
+      p.entrada_prom, p.salida_prom, (p.minutos_total / 60).toFixed(2), (p.minutos_esperados / 60).toFixed(2),
+      diferenciaHoras(p) == null ? "" : (diferenciaHoras(p)! / 60).toFixed(2), minutosPorDia(p) == null ? "" : (minutosPorDia(p)! / 60).toFixed(2),
+      p.dias_sin_salida, p.comida_prom_min, p.manuales, p.ubicacion, semaforoPersona(p).s,
+    ];
+    if (extra) {
+      const x = extra.get(p.profile_id);
+      base.push((x?.aprobadas ?? 0).toFixed(2), (x?.porValidar ?? 0).toFixed(2));
+    }
+    return base;
+  });
+  const enc = extra ? [...COLUMNAS_CSV_TIEMPOS, "Horas extra aprobadas", "Horas extra por validar"] : COLUMNAS_CSV_TIEMPOS;
+  return [enc, ...filas].map((f) => f.map(csvCelda).join(",")).join("\n");
 }
 
 /** Detalle por día de una persona, para la pantalla y el CSV diario. */
