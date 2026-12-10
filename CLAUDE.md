@@ -4057,6 +4057,48 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   lo pide a la cocina). Probado en rollback: Jonathan pide a las 15:30 →
   por_autorizar; él no se autoriza; no se entrega antes; Moni autoriza.
 
+## Horas extra (10-dic-2026)
+- Mario: "un botón de horas extras para que no choque con el checador normal
+  y las reglas de cierre… se libera por proyecto"; "hay trabajos que pasan de
+  un día a otro"; "en el resumen de horas, cuántas son horas extras aparte de
+  las regulares". Eligió: liberan jefe directo, RH y dirección; personas
+  elegidas; rango de días con horario; las valida quien liberó.
+  `20261210090000` (aplicada como `horas_extra_1_tablas`, `_2_funciones` y
+  `_3_liberar_sin_record`). **No toca `checador_registros`**: entrada/salida y
+  el cierre de las 23:59 siguen igual.
+- Tablas `horas_extra_liberaciones` (folio HX-0001, obra opcional, desde/hasta,
+  `hora_inicio`/`hora_fin` —fin ≤ inicio = termina al día siguiente—,
+  `dias_semana`, `tope_horas`, motivo, activa/cancelada), `horas_extra_personas`
+  y `horas_extra_registros` (fecha = día en que empieza la ventana, ventana,
+  inicio/fin con GPS, `horas_calculadas` = traslape con la ventana con tope,
+  `horas_aprobadas`, abierta → por_validar → aprobada | rechazada,
+  `cierre_automatico`); frontera por grupo, espectador, director_general,
+  solo_consulta; se escribe solo por funciones.
+- Funciones: `fn_hx_valida_todo` (rh o permiso rh, dirección, admin),
+  `fn_hx_puede_liberar` (eso o jefe directo de alguien),
+  `fn_hx_personas_para_liberar`, `fn_hx_obras`, `fn_hx_liberar` (push a las
+  personas), `fn_hx_cancelar`, `fn_hx_ventana` (ventana de hoy o de ayer que
+  cruza la medianoche, 30 min de tolerancia antes), `fn_hx_marcar('inicio'|
+  'fin')` (una abierta por persona; push a quien liberó), `fn_hx_mis`,
+  `fn_hx_liberaciones`, `fn_hx_por_validar`, `fn_hx_validar` (quien liberó o
+  RH/dirección; ajustar o rechazar pide nota; nadie valida lo suyo salvo
+  admin/dirección), `fn_hx_cerrar_vencidas` (pg_cron `horas-extra-cierre` cada
+  30 min: lo abierto 1 h después de la ventana se cierra al fin de la ventana y
+  queda por validar) y `fn_hx_resumen(desde, hasta)`.
+- Pantalla `/horas-extra` (`pages/rh/HorasExtra.tsx`, `lib/horasExtra.ts` con
+  pruebas; menú Recursos humanos › Nómina › Horas extra): Mis horas extra
+  (Iniciar / Terminar con GPS, historial), Liberar, Por validar (aprobar,
+  ajustar, no aprobar, mapa) y Resumen con Excel. El checador muestra
+  `components/AvisoHorasExtra.tsx` cuando hay horas extra liberadas ahora o en
+  curso. Tiempos y checador trae la columna **Horas extra** (aprobadas y por
+  validar) aparte de las horas regulares, también en su Excel
+  (`csvTiempos(lista, extra)`).
+- Probado en producción en rollback: Andrés libera a Fabricio (ventana que
+  cruza la medianoche), Fabricio inicia y termina (1.58 h), Andrés valida 1.5
+  con nota, resumen 1.5; Andrés no libera a gente ajena, Alma no libera,
+  Fabricio no marca sin liberación; el checador no recibió marcas. Folio
+  regresado a HX-0001.
+
 ## Cuentas de nómina y financiamiento (18-oct-2026)
 - Mario: "llevaría una cuenta para descontarse vía nómina; por antigüedad y
   por buen comportamiento y pago daremos financiamiento estilo Mercado

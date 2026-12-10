@@ -66,6 +66,15 @@ export function ReporteTiempos() {
       return data as Datos | null;
     },
   });
+  // Horas extra (10-dic-2026): van aparte de las regulares.
+  const { data: extra } = useQuery({
+    queryKey: ["horas-extra", "resumen-mapa", desde, hasta],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_hx_resumen", { p_desde: desde, p_hasta: hasta });
+      if (error) throw error;
+      return new Map(((data ?? []) as { profile_id: string; horas_aprobadas: number; horas_por_validar: number }[]).map((r) => [r.profile_id, { aprobadas: Number(r.horas_aprobadas) || 0, porValidar: Number(r.horas_por_validar) || 0 }]));
+    },
+  });
   const lista = useMemo(() => (data ? ordenarPersonas(filtrarPersonas(data.personas, texto), orden) : []), [data, texto, orden]);
   const resumen = useMemo(() => (data ? resumenTiempos(data) : []), [data]);
   const base = data ? conPerfilBase(data.personas) : 0;
@@ -96,7 +105,7 @@ export function ReporteTiempos() {
           <button type="button" onClick={() => imprimir(true)} disabled={!data} className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50">
             PDF con detalle por día
           </button>
-          <button type="button" onClick={() => data && descargarCsv(`tiempos-${desde}-${hasta}.csv`, csvTiempos(lista))} disabled={!data} className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" onClick={() => data && descargarCsv(`tiempos-${desde}-${hasta}.csv`, csvTiempos(lista, extra))} disabled={!data} className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50">
             Excel
           </button>
           <button type="button" onClick={() => data && descargarCsv(`checador-detalle-${desde}-${hasta}.csv`, csvDetalle(data))} disabled={!data} className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50">
@@ -163,6 +172,7 @@ export function ReporteTiempos() {
                     <th className="py-1 pr-2">Entrada prom.</th>
                     <th className="py-1 pr-2">Salida prom.</th>
                     <th className="py-1 pr-2 text-right">Horas activas</th>
+                    <th className="py-1 pr-2 text-right" title="Horas extra aprobadas (aparte de las regulares); abajo, las que esperan validación">Horas extra</th>
                     <th className="py-1 pr-2 text-right">Por día</th>
                     <th className="py-1 pr-2 text-right">vs jornada</th>
                     <th className="py-1 pr-2 text-right">Sin salida</th>
@@ -201,6 +211,18 @@ export function ReporteTiempos() {
                           <td className="py-1 pr-2 tabular-nums">{p.entrada_prom ?? "—"}</td>
                           <td className="py-1 pr-2 tabular-nums">{p.salida_prom ?? "—"}</td>
                           <td className="py-1 pr-2 text-right tabular-nums">{horas(p.minutos_total)}</td>
+                          <td className="py-1 pr-2 text-right tabular-nums">
+                            {(() => {
+                              const x = extra?.get(p.profile_id);
+                              if (!x || (x.aprobadas <= 0 && x.porValidar <= 0)) return <span className="text-slate-300">—</span>;
+                              return (
+                                <Link to="/horas-extra?tab=resumen" className="text-violet-700 hover:underline">
+                                  {horas(Math.round(x.aprobadas * 60))}
+                                  {x.porValidar > 0 && <div className="text-[10px] text-amber-700">+{horas(Math.round(x.porValidar * 60))} por validar</div>}
+                                </Link>
+                              );
+                            })()}
+                          </td>
                           <td className="py-1 pr-2 text-right tabular-nums">{minutosPorDia(p) == null ? "—" : horas(minutosPorDia(p))}</td>
                           <td className={`py-1 pr-2 text-right tabular-nums ${dif != null && dif < 0 ? "text-red-700" : "text-emerald-700"}`}>{dif == null ? "—" : horas(dif)}</td>
                           <td className={`py-1 pr-2 text-right tabular-nums ${p.dias_sin_salida >= 3 ? "text-amber-700" : ""}`}>{p.dias_sin_salida}</td>
@@ -219,7 +241,7 @@ export function ReporteTiempos() {
                         </tr>
                         {abiertaEsta && (
                           <tr key={`${p.profile_id}-d`} className="bg-slate-50">
-                            <td colSpan={16} className="px-3 py-2">
+                            <td colSpan={17} className="px-3 py-2">
                               <table className="w-auto text-xs">
                                 <thead>
                                   <tr className="text-left text-[10px] uppercase text-slate-500">
