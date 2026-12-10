@@ -1743,6 +1743,26 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   Laura Orta y Alma García (`alma.garcia@grupoloma.mx`), por SQL. Ojo: Alma no
   tenía ningún dispositivo con notificaciones activadas (0 en
   `push_subscripciones`); le llegan hasta que las active.
+- **Referencias visuales en requisiciones (10-dic-2026, Mario: "un botón para
+  adjuntar un documento o imagen que se use como referencia visual para que se
+  compre exactamente el material solicitado")** (`20261210100000`, aplicada como
+  `requisicion_adjuntos`): tabla `requisicion_adjuntos` (requisición, renglón
+  opcional `linea_id`, empresa por trigger, ruta, nombre, tipo, tamaño, nota,
+  quién; frontera por empresa, espectador, director_general, solo_consulta). La
+  ve quien ve la requisición (`auth_requisiciones_visibles`), adjunta cualquiera
+  que la ve a su nombre, quita quien la subió o admin/corporativo/dirección/
+  almacén. Edge **`requisiciones-adjuntos`** v1 (helpers en línea, sin
+  `_shared`): POST multipart requisicionId/lineaId/nota/file (25 MB; archivo a
+  `cargas/requisiciones/<id>/…` con la service_role, registro con el cliente del
+  usuario), GET `?id=` liga firmada, DELETE `{id}`. Visor `/archivo?f=requisicion&id=`.
+  Pantalla: en el detalle ("Abrir / comprar") el bloque **"📎 Referencias
+  visuales"** con miniaturas, nota, ver/descargar/quitar y "Adjuntar foto o
+  documento" para toda la requisición o un renglón; el renglón de la tabla dice
+  "📎 N referencias"; en "Nueva requisición" se pueden elegir archivos que se
+  suben al mandarla (`pages/requisiciones/AdjuntosRequisicion.tsx`,
+  `lib/adjuntosRequisicion.ts` con pruebas; fotos y PDF pasan por
+  `prepararArchivo`). Probado en rollback: Jonathan adjunta y ve, Brenda no ve,
+  Alma ve, adjunta y quita; Jonathan no quita lo de Alma.
 - **Obras asignadas para roles básicos (5-oct-2026, Mario: "a los
   supervisores muéstrales únicamente sus proyectos asignados")**: operativo,
   administrativo, supervisor y directivo ven en `proyectos` y

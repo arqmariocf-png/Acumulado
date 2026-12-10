@@ -8,6 +8,8 @@ import { administraProyectosDe, esRolBasico } from "../../lib/modulos";
 import { CLASE_ETAPA, ETAPAS_REQUISICION, ETIQUETA_ETAPA, puedeMarcarEtapa, semaforoEtapa, siguienteEtapa, type EtapaRequisicion } from "../../lib/requisicionEtapa";
 import type { AppRol, Producto, Proyecto } from "../../types/database";
 import { DetalleRequisicion } from "./DetalleRequisicion";
+import { subirAdjuntosRequisicion } from "./AdjuntosRequisicion";
+import { ACEPTA_ADJUNTO, revisarAdjunto } from "../../lib/adjuntosRequisicion";
 import { BotonImprimirRequisicion } from "./ImprimirRequisicion";
 import { AvisoFiltro, useVer } from "../../components/FiltroDesdeTablero";
 import { Link } from "react-router-dom";
@@ -155,6 +157,8 @@ export function MisRequisiciones() {
 
   const [proyectoId, setProyectoId] = useState("");
   const [comentario, setComentario] = useState("");
+  // Fotos o documentos de referencia que se suben al mandar la requisición (10-dic-2026).
+  const [referencias, setReferencias] = useState<File[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState<FilaCarrito[]>([]);
   const [libreDescripcion, setLibreDescripcion] = useState("");
@@ -380,11 +384,16 @@ export function MisRequisiciones() {
       const { error: errLineas } = await supabase.from("requisicion_lineas").insert(lineas);
       if (errLineas) throw errLineas;
 
+      const erroresRef = referencias.length ? await subirAdjuntosRequisicion(requisicion.id, referencias) : [];
+
       setMensaje(
-        horarioCerrado
+        (horarioCerrado
           ? `Requisición enviada fuera de horario con ${filas.length} línea(s): queda por autorizar y ya le llegó el aviso a dirección. Cuando la autoricen pasa a compras.`
-          : `Requisición enviada con ${filas.length} línea(s).`,
+          : `Requisición enviada con ${filas.length} línea(s).`) +
+          (referencias.length ? ` ${referencias.length - erroresRef.length} referencia(s) adjunta(s).` : "") +
+          (erroresRef.length ? ` No se pudieron subir: ${erroresRef.join(" · ")} (adjúntalas desde "Abrir / comprar").` : ""),
       );
+      setReferencias([]);
       setCarrito([]);
       setLibreDescripcion("");
       setLibreCantidad("1");
@@ -583,6 +592,38 @@ export function MisRequisiciones() {
                   className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
                 />
               </div>
+
+              {!esHerramienta && (
+                <div className="mb-3">
+                  <label className="mb-1 block text-xs font-medium text-slate-600">Foto o documento de referencia (opcional)</label>
+                  <p className="mb-1 text-[11px] text-slate-500">Para que almacén compre exactamente lo que pides: foto del material, ficha técnica, marca o plano.</p>
+                  <input
+                    type="file"
+                    multiple
+                    accept={ACEPTA_ADJUNTO}
+                    onChange={(e) => {
+                      const nuevos = Array.from(e.target.files ?? []);
+                      const malos = nuevos.map(revisarAdjunto).filter((x): x is string => !!x);
+                      if (malos.length) setError(malos.join(" · "));
+                      setReferencias((prev) => [...prev, ...nuevos.filter((f) => !revisarAdjunto(f))]);
+                      e.target.value = "";
+                    }}
+                    className="block text-xs"
+                  />
+                  {referencias.length > 0 && (
+                    <ul className="mt-1 flex flex-wrap gap-1 text-[11px]">
+                      {referencias.map((f, i) => (
+                        <li key={`${f.name}-${i}`} className="flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5">
+                          📎 {f.name}
+                          <button type="button" onClick={() => setReferencias((prev) => prev.filter((_, j) => j !== i))} className="text-red-600" aria-label={`Quitar ${f.name}`}>
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
 
               <button
                 onClick={onEnviar}
