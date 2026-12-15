@@ -5562,6 +5562,20 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   el Excel de OV trae "OC del cliente · Estatus de pago del cliente · Falta por
   pagar" (`csvOrdenesConDetalle(…, true)`). `lib/ovPagoCliente.ts` (con
   pruebas). Probado: Laura y Alma 614, Timo 63, Brenda 0.
+- **OC de la compradora con su OV y cambios de empresa (15-dic-2026, Laura:
+  "en las órdenes de compra a Aceros que salen de una venta interempresa, en la
+  columna hay que poner cuál es la OV interempresa de la que sale y la OC de
+  Aceros de la que sale")** (`20261215100000`, aplicada como
+  `interempresa_ligas_ov_hermana`): `fn_interempresa_ligas` agrega a la OC/OS de
+  la empresa compradora (nacida de "Inter empresa") su OV hermana como 'origen'
+  (misma `interempresa_origen_id`, OV viva de otra empresa cuyo cliente es la
+  compradora por `fn_proveedor_clave`, o la única viva de ese origen): en
+  `/ordenes` la columna "OV inter empresa" dice "← IA-OV-0010 (AEP)" y "OC/OS de
+  la otra empresa" "← IA-OC-0076 (AEP)". Las 203 OC compradoras quedan con su
+  OV. Mismo día por SQL (las tres autorizadas, sin pagos ni entradas): IA-OC-0087
+  e IA-OC-1268 de CSC a **ERG** y sus OV IA-OV-0010 e IA-OV-0251 con cliente
+  Ergodinova; IA-OC-0349 de MCF a **CSC** e IA-OV-0057 con cliente Constructora
+  (nota en cada orden). Las OV siguen siendo de AEP (la que vende).
 - **Laura y Alma asignan herramienta (1-dic-2026, Mario)**: permiso por persona
   'herramienta' a Laura (dirección; antes solo veía) y a Alma García (almacén;
   ya podía por rol). Probado en rollback: Laura asigna HE-CSC-0001.
