@@ -5576,6 +5576,33 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   e IA-OC-1268 de CSC a **ERG** y sus OV IA-OV-0010 e IA-OV-0251 con cliente
   Ergodinova; IA-OC-0349 de MCF a **CSC** e IA-OV-0057 con cliente Constructora
   (nota en cada orden). Las OV siguen siendo de AEP (la que vende).
+- **Catálogos del SAT para facturar y en las órdenes (15-dic-2026, Laura mandó
+  "items_con_unidad_SAT.xlsx" y "Clientes_unificados_Grupo_Loma.xlsx"; "la
+  condición debe de ser el método de pago: PPD / PUE"; "la forma de pago deben
+  de ser: 01 Efectivo … 99 Por definir")**: (1) **Items**: por SQL,
+  `compras_items.clave_prod_serv` / `clave_unidad` de 6,137 items (cruce por
+  `backoffice_id` = ID del Excel; "1010101" → "01010101"; 18 claves de 7 o 9
+  dígitos sin clave de producto). 2,438 ID del Excel no existen en el catálogo
+  (repetidos por nombre o folios de servicio BBVA); por nombre solo empataron 6.
+  `fn_ov_para_facturar` toma la clave de `productos` y, si no, de `compras_items`
+  de la organización (`20261215110000`, aplicada como
+  `facturar_claves_items_compras`). Al 15-dic, de 586 partidas de OV recientes
+  565 están en el catálogo y 236 con clave: lo capturado aquí con otro nombre no
+  viene en el Excel. (2) **Clientes**: 326 renglones (cliente × empresa de
+  factura.com: ACEROS=AEP, CSC LOMA=CSC, LOMA RACING=LRT, MALLAS=MCC, MARIO
+  CF=MCF, QX, VIGUETAS=VBB) a `clientes` por SQL con RFC, régimen, C.P., primer
+  correo y `factura_com_uid` (entorno producción); los existentes se completaron
+  en blancos (por RFC o `fn_proveedor_clave`), los demás con nota "Importado de
+  factura.com". Quedaron AEP 150, CSC 82, MCC 26, QX 27, MCF 21, VBB 14, LRT 11;
+  ERG no viene en el archivo. (3) **Órdenes**: `lib/pagoSat.ts` (con pruebas):
+  las 22 formas de pago del SAT; se guarda el NOMBRE (así siguen las reglas de
+  efectivo) y se pinta "03 Transferencia…"; el método de pago PUE/PPD se guarda
+  en `condicion_pago` (contado = PUE, crédito = PPD; anticipo cuenta como PPD y
+  efectivo como PUE, y no se pierden si el método no cambia).
+  `components/CamposPagoSat.tsx` (`OpcionesFormaPago`, `SelectMetodoPago`) en el
+  editor de OC/OS/OV, Venta inter empresa y OC inter empresa; OC y OV impresas
+  dicen "03 Transferencia… · PPD · Pago en parcialidades o diferido";
+  `facturacion.ts` usa el mismo catálogo.
 - **Laura y Alma asignan herramienta (1-dic-2026, Mario)**: permiso por persona
   'herramienta' a Laura (dirección; antes solo veía) y a Alma García (almacén;
   ya podía por rol). Probado en rollback: Laura asigna HE-CSC-0001.

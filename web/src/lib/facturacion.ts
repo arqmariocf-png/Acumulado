@@ -6,6 +6,8 @@
 // PUE/PPD, unidad → clave SAT) y la validación antes de timbrar. La edge
 // `facturacion-factura-com` vuelve a validar y arma el cuerpo.
 
+import { FORMAS_PAGO_SAT as CATALOGO_FORMAS_PAGO, formaPagoDe, metodoDeCondicion } from "./pagoSat.ts";
+
 export const USOS_CFDI: { clave: string; etiqueta: string }[] = [
   { clave: "G01", etiqueta: "G01 · Adquisición de mercancías" },
   { clave: "G03", etiqueta: "G03 · Gastos en general" },
@@ -33,14 +35,8 @@ export const REGIMENES_FISCALES: { clave: string; etiqueta: string }[] = [
   { clave: "626", etiqueta: "626 · Régimen Simplificado de Confianza" },
 ];
 
-export const FORMAS_PAGO_SAT: { clave: string; etiqueta: string }[] = [
-  { clave: "01", etiqueta: "01 · Efectivo" },
-  { clave: "02", etiqueta: "02 · Cheque nominativo" },
-  { clave: "03", etiqueta: "03 · Transferencia electrónica de fondos" },
-  { clave: "04", etiqueta: "04 · Tarjeta de crédito" },
-  { clave: "28", etiqueta: "28 · Tarjeta de débito" },
-  { clave: "99", etiqueta: "99 · Por definir" },
-];
+/** Las 22 formas de pago del SAT (Laura, 15-dic-2026), con su clave al frente. */
+export const FORMAS_PAGO_SAT: { clave: string; etiqueta: string }[] = CATALOGO_FORMAS_PAGO.map((f) => ({ clave: f.clave, etiqueta: `${f.clave} · ${f.nombre}` }));
 
 /** Claves de unidad del SAT más usadas, con el nombre que va en "Unidad". */
 export const UNIDADES_SAT: { clave: string; nombre: string; alias: string[] }[] = [
@@ -97,6 +93,8 @@ export function formaPagoSat(texto: string | null | undefined): string {
   const t = norm(texto);
   if (!t) return "99";
   if (/^\d{2}$/.test(t)) return t;
+  const delCatalogo = formaPagoDe(texto);
+  if (delCatalogo) return delCatalogo.clave;
   if (t.includes("efectivo")) return "01";
   if (t.includes("cheque")) return "02";
   if (t.includes("transferencia") || t.includes("spei")) return "03";
@@ -107,8 +105,7 @@ export function formaPagoSat(texto: string | null | undefined): string {
 
 /** Contado = PUE (una sola exhibición); crédito o anticipo = PPD (parcialidades). */
 export function metodoPagoSugerido(condicion: string | null | undefined): "PUE" | "PPD" {
-  const c = norm(condicion);
-  return c === "credito" || c === "anticipo" ? "PPD" : "PUE";
+  return metodoDeCondicion(condicion) ?? "PUE";
 }
 
 /** La clave de 3 dígitos de un régimen guardado como "601 General de Ley…" o "601". */
