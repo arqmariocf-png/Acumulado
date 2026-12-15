@@ -5536,6 +5536,32 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   `credenciales_cliente_personal`). Probado en rollback: Raúl da de baja y
   reactiva, no corrige sueldos; Eréndira sí; almacén no ve ni escribe
   contratos ni credenciales.
+- **Timoteo con Balken (11 y 14-dic-2026, Mario: "agrega a Timo a Balken porque
+  él manda producción"; "Timo no puede ver las órdenes de compra")**: Timoteo
+  Colapala (rol supervisor, CSC, `alcance_propio`) quedó con **VBB** en "Maneja
+  también" (además de MCF) y permisos por persona **'produccion'** y
+  **'compras'** (este último le abre `/ordenes`: la base ya le dejaba leer las
+  OC; captura solo en CSC, MCF y VBB), por SQL. Probado con su cuenta en
+  rollback: Producción de Balken (crea lote VBB-005) y 36 OC de VBB. Las OC de
+  la planta son las de VBB con proyecto "Corporativo Balken".
+- **OV: OC del cliente y estatus de pago (15-dic-2026, Laura: "en las órdenes
+  de venta necesito que me salgan OV - OC de la empresa a la que se vendió, y
+  estatus de pago, para pedirlo al sistema")** (`20261215090000`, aplicada como
+  `ov_oc_cliente_pago`): `fn_ov_oc_cliente()` (definer; OV de su alcance;
+  quien captura órdenes o ve cuentas por cobrar) da, por cada OV cuyo cliente es
+  otra empresa del grupo, la OC/OS de esa empresa: 'liga'
+  (`interempresa_ov_id`), 'hermana' (misma `interempresa_origen_id` y empresa
+  compradora) o 'monto' (proveedor = la que vende, total ±$1, fecha −30/+60
+  días, solo si son la mejor pareja mutua); y su estatus de `v_oc_pagos`:
+  sin_oc · por_autorizar · autorizada · programada · parcial · pagada ·
+  cancelada (0.4 s; al 15-dic: 614 OV entre empresas, 48 sin OC, 197 pagadas).
+  En `/ordenes?tipo=OV` las columnas "OC del cliente" (liga a la OC; "≈" = por
+  monto) y "Estatus de pago" (con lo que falta) sustituyen a las dos de inter
+  empresa (la OC base sale abajo como "base:"); filtro Todas / Entre empresas /
+  Por pagar / Sin OC del cliente / Pagadas (`?pago=`) con suma de lo que falta;
+  el Excel de OV trae "OC del cliente · Estatus de pago del cliente · Falta por
+  pagar" (`csvOrdenesConDetalle(…, true)`). `lib/ovPagoCliente.ts` (con
+  pruebas). Probado: Laura y Alma 614, Timo 63, Brenda 0.
 - **Laura y Alma asignan herramienta (1-dic-2026, Mario)**: permiso por persona
   'herramienta' a Laura (dirección; antes solo veía) y a Alma García (almacén;
   ya podía por rol). Probado en rollback: Laura asigna HE-CSC-0001.

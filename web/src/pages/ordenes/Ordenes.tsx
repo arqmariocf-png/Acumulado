@@ -16,6 +16,7 @@ import { rutaVerArchivo } from "../../lib/verArchivo";
 import { indiceLigas, ligasDeOrden, separarLigas, textoLigas, type LigaInterempresa, type LigaTexto } from "../../lib/interempresa";
 import { csvOrdenes, csvOrdenesConDetalle, etapaOrdenCompra, type LineaExcelOrden, infoTipo, ordenEditable, ordenarFolioReciente, type TipoOrden } from "../../lib/ordenesIa";
 import { descargarCsv } from "../../lib/descargarArchivo";
+import { FILTROS_PAGO_CLIENTE, esFiltroPagoCliente, etiquetaPagoCliente, pasaFiltroPago, resumenPagoCliente, saldoPorCobrar, textoComo, textoOcCliente, type FiltroPagoCliente, type OvOcCliente } from "../../lib/ovPagoCliente";
 
 const dinero = (n: number | null | undefined) =>
   n == null ? "—" : Number(n).toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
@@ -97,6 +98,9 @@ export function Ordenes() {
   // Desde el resumen de la obra (23-oct-2026): ?buscar=<folio u obra>&backoffice=1 abre la lista ya filtrada.
   const [verBackoffice, setVerBackoffice] = useState(params.get("backoffice") === "1");
   const [texto, setTexto] = useState(params.get("buscar") ?? "");
+  // OV: OC de la empresa que compró y su estatus de pago (15-dic-2026, Laura).
+  const pagoParam = params.get("pago");
+  const [filtroPago, setFiltroPago] = useState<FiltroPagoCliente>(esFiltroPagoCliente(pagoParam) ? pagoParam : "todas");
   const [error, setError] = useState<string | null>(null);
   const esDireccion = !!perfil && ["admin", "corporativo", "direccion"].includes(perfil.rol);
   const codigo = (id: string) => empresas?.find((e) => e.id === id)?.codigo ?? "—";
@@ -228,12 +232,30 @@ export function Ordenes() {
     },
   });
 
+  // OC de la empresa del grupo a la que se vendió y cómo va su pago (fn_ov_oc_cliente).
+  const ocCliente = useQuery({
+    queryKey: ["ordenes-ia", "ov-oc-cliente"],
+    enabled: vista === "OV",
+    queryFn: async () => {
+      const { data, error: e } = await supabase.rpc("fn_ov_oc_cliente");
+      if (e) throw e;
+      return new Map(((data ?? []) as OvOcCliente[]).map((x) => [x.ov_id, x]));
+    },
+  });
+
   // Más reciente primero por folio: IA-OC-0990 e IA-OS-0991 comparten serie
   // y se acomodan por su número (ordenarFolioReciente).
   const filas = useMemo(() => {
     const q = texto.trim().toLowerCase();
-    return ordenarFolioReciente((lista.data ?? []).filter((o) => !q || `${o.folio} ${o.contraparte ?? ""} ${o.proyecto ?? ""}`.toLowerCase().includes(q)));
-  }, [lista.data, texto]);
+    return ordenarFolioReciente(
+      (lista.data ?? []).filter(
+        (o) =>
+          (!q || `${o.folio} ${o.contraparte ?? ""} ${o.proyecto ?? ""} ${ocCliente.data?.get(o.id)?.oc_folio ?? ""}`.toLowerCase().includes(q)) &&
+          (vista !== "OV" || pasaFiltroPago(ocCliente.data?.get(o.id), filtroPago)),
+      ),
+    );
+  }, [lista.data, texto, vista, filtroPago, ocCliente.data]);
+  const resumenPago = useMemo(() => resumenPagoCliente(filas.map((o) => ({ r: ocCliente.data?.get(o.id), total: o.total }))), [filas, ocCliente.data]);
 
   const info = infoTipo(tipo);
   // Cancelada aquí o en el backoffice, o rechazada: sin inter empresa (Laura, 22-oct-2026).
@@ -244,7 +266,19 @@ export function Ordenes() {
 
   const [descargando, setDescargando] = useState(false);
   async function descargar() {
-    const conEstado = filas.map((o) => ({ ...o, empresa: codigo(o.empresa_id), estado: o.etapa.etiqueta, interempresa_ov: textoLigas(separarLigas(ligasDe(o)).ov), interempresa_oc: textoLigas(separarLigas(ligasDe(o)).oc) }));
+    const conEstado = filas.map((o) => {
+      const pc = ocCliente.data?.get(o.id);
+      return {
+        ...o,
+        empresa: codigo(o.empresa_id),
+        estado: o.etapa.etiqueta,
+        interempresa_ov: textoLigas(separarLigas(ligasDe(o)).ov),
+        interempresa_oc: textoLigas(separarLigas(ligasDe(o)).oc),
+        oc_cliente: textoOcCliente(pc, codigo),
+        estatus_pago_cliente: pc ? etiquetaPagoCliente(pc).texto : "",
+        saldo_cliente: pc ? saldoPorCobrar(pc, o.total) : null,
+      };
+    });
     let csv: string;
     if (vista === "OV") {
       // Con el detalle de cada orden (Laura, 22-oct-2026).
@@ -269,7 +303,7 @@ export function Ordenes() {
             if ((data ?? []).length < 1000) break;
           }
         }
-        csv = csvOrdenesConDetalle(conEstado, lineas);
+        csv = csvOrdenesConDetalle(conEstado, lineas, true);
       } catch (e) {
         setError((e as Error).message);
         return;
@@ -400,6 +434,38 @@ export function Ordenes() {
           </span>
         )}
       </div>
+      {vista === "OV" && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-xs text-slate-500">Pago de la empresa del grupo que compró:</span>
+          <div className="flex gap-1 rounded border border-slate-300 p-0.5">
+            {FILTROS_PAGO_CLIENTE.map((f) => (
+              <button
+                key={f.clave}
+                type="button"
+                onClick={() => {
+                  setFiltroPago(f.clave);
+                  const p = new URLSearchParams(params);
+                  if (f.clave === "todas") p.delete("pago");
+                  else p.set("pago", f.clave);
+                  setParams(p, { replace: true });
+                }}
+                className={`rounded px-2 py-1 text-xs ${filtroPago === f.clave ? "bg-slate-900 text-white" : "text-slate-600"}`}
+              >
+                {f.etiqueta}
+              </button>
+            ))}
+          </div>
+          {ocCliente.data && (
+            <span className="text-xs text-slate-600">
+              Por pagar: <b>{resumenPago.porCobrarN}</b> OV · <b>{dinero(resumenPago.porCobrarSaldo)}</b>
+              {resumenPago.sinOcN > 0 && <span className="text-red-700"> · {resumenPago.sinOcN} sin OC del cliente</span>}
+              {" "}· {resumenPago.pagadasN} pagadas
+              {!verBackoffice && <span className="text-slate-400"> (prende "Ver también las del backoffice" para ver todas)</span>}
+            </span>
+          )}
+          {ocCliente.error && <span className="text-xs text-red-600">No se pudo leer el estatus de pago: {(ocCliente.error as Error).message}</span>}
+        </div>
+      )}
       {error && <p className="mb-2 rounded bg-red-50 px-2 py-1 text-sm text-red-700">{error}</p>}
       {lista.isLoading && <p className="text-sm text-slate-500">Cargando…</p>}
       {lista.error && <p className="text-sm text-red-600">Error: {(lista.error as Error).message}</p>}
@@ -417,12 +483,25 @@ export function Ordenes() {
                 <th className="px-3 py-2">Proyecto</th>
                 <th className="px-3 py-2 text-right">Total c/IVA</th>
                 <th className="px-3 py-2">Estado</th>
-                <th className="px-3 py-2" title="Orden de venta inter empresa ligada: ← de dónde nació, → qué se generó a partir de ella">
-                  OV inter empresa
-                </th>
-                <th className="px-3 py-2" title="OC/OS de la otra empresa ligada: ← de dónde nació, → qué se generó a partir de ella">
-                  OC/OS otra empresa
-                </th>
+                {vista === "OV" ? (
+                  <>
+                    <th className="px-3 py-2" title="OC u OS de la empresa del grupo a la que se le vendió (la que paga esta OV)">
+                      OC del cliente
+                    </th>
+                    <th className="px-3 py-2" title="Cómo va el pago de esa OC: por autorizar, programado, pagado…">
+                      Estatus de pago
+                    </th>
+                  </>
+                ) : (
+                  <>
+                    <th className="px-3 py-2" title="Orden de venta inter empresa ligada: ← de dónde nació, → qué se generó a partir de ella">
+                      OV inter empresa
+                    </th>
+                    <th className="px-3 py-2" title="OC/OS de la otra empresa ligada: ← de dónde nació, → qué se generó a partir de ella">
+                      OC/OS otra empresa
+                    </th>
+                  </>
+                )}
                 <th className="px-3 py-2" />
               </tr>
             </thead>
@@ -459,12 +538,30 @@ export function Ordenes() {
                   <td className="px-3 py-2">
                     <span className={`rounded-full px-2 py-0.5 text-[11px] ${TONOS[o.etapa.tono]}`}>{o.etapa.etiqueta}</span>
                   </td>
-                  <td className="px-3 py-2 font-mono text-[11px]">
-                    <CeldaLigas ligas={separarLigas(ligasDe(o)).ov} />
-                  </td>
-                  <td className="px-3 py-2 font-mono text-[11px]">
-                    <CeldaLigas ligas={separarLigas(ligasDe(o)).oc} />
-                  </td>
+                  {vista === "OV" ? (
+                    <>
+                      <td className="px-3 py-2 font-mono text-[11px]">
+                        <CeldaOcCliente r={ocCliente.data?.get(o.id)} codigo={codigo} />
+                        {separarLigas(ligasDe(o)).oc.some((l) => l.relacion === "origen") && (
+                          <div className="mt-0.5 text-slate-400" title="La OV nació de esta orden de compra">
+                            base: <CeldaLigas ligas={separarLigas(ligasDe(o)).oc.filter((l) => l.relacion === "origen")} />
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-[11px]">
+                        <CeldaPagoCliente r={ocCliente.data?.get(o.id)} total={o.total} />
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="px-3 py-2 font-mono text-[11px]">
+                        <CeldaLigas ligas={separarLigas(ligasDe(o)).ov} />
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px]">
+                        <CeldaLigas ligas={separarLigas(ligasDe(o)).oc} />
+                      </td>
+                    </>
+                  )}
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap justify-end gap-2">
                       {o.tipo === "OV" ? <BotonVerOv ovId={o.id} /> : <BotonVerOc ocId={o.id} />}
@@ -553,6 +650,41 @@ function CeldaLigas({ ligas }: { ligas: LigaTexto[] }) {
           {l.texto}
         </Link>
       ))}
+    </div>
+  );
+}
+
+/** OV: la OC de la empresa del grupo que compró (15-dic-2026). */
+function CeldaOcCliente({ r, codigo }: { r: OvOcCliente | undefined; codigo: (id: string) => string }) {
+  if (!r) return <span className="text-slate-300" title="El cliente no es una empresa del grupo">—</span>;
+  if (!r.oc_id) {
+    return (
+      <span className="font-sans text-red-700" title={`${codigo(r.compra_empresa_id)} no tiene una OC con este monto; usa "OC inter empresa" para generarla`}>
+        sin OC · {codigo(r.compra_empresa_id)}
+      </span>
+    );
+  }
+  return (
+    <Link
+      to={`/ordenes?tipo=OC&buscar=${encodeURIComponent(r.oc_folio ?? "")}&backoffice=1`}
+      title={textoComo(r.como)}
+      className="whitespace-nowrap text-indigo-700 hover:underline"
+    >
+      {r.oc_folio} ({codigo(r.oc_empresa_id ?? r.compra_empresa_id)}){r.como === "monto" ? " ≈" : ""}
+    </Link>
+  );
+}
+
+/** OV: cómo va el pago de esa OC. */
+function CeldaPagoCliente({ r, total }: { r: OvOcCliente | undefined; total: number | null }) {
+  if (!r) return <span className="text-slate-300">—</span>;
+  const e = etiquetaPagoCliente(r);
+  const falta = saldoPorCobrar(r, total);
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 ${TONOS[e.tono]}`}>{e.texto}</span>
+      {falta > 0 && r.estatus_pago !== "parcial" && <span className="text-slate-500">falta {dinero(falta)}</span>}
+      {r.estatus_pago === "pagada" && r.ultimo_pago && <span className="text-slate-400">pagada el {r.ultimo_pago.slice(8, 10)}/{r.ultimo_pago.slice(5, 7)}</span>}
     </div>
   );
 }
