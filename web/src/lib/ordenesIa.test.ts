@@ -102,3 +102,14 @@ test("ordenarFolioReciente: OC y OS de la misma serie por número de mayor a men
   ];
   assert.deepEqual(ordenarFolioReciente(filas).map((f) => f.folio), ["IA-OC-0993", "IA-OS-0992", "IA-OS-0991", "IA-OC-0990", "41422", "41300"]);
 });
+
+test("Excel de OV con la OC del cliente y su estatus de pago", () => {
+  const csv = csvOrdenesConDetalle(
+    [{ id: "a", tipo: "OV", folio: "IA-OV-0222", fecha: "2026-12-07", empresa: "AEP", contraparte: "CSC", proyecto: "Obra", total: 924.94, estado: "abierta", fuente: "acumulado", oc_cliente: "IA-OC-1107 (CSC)", estatus_pago_cliente: "pago programado 16/12", saldo_cliente: 924.94 }],
+    new Map(),
+    true,
+  );
+  const [enc, fila] = csv.split("\n");
+  assert.match(enc, /"OC\/OS de la otra empresa","OC del cliente","Estatus de pago del cliente","Falta por pagar","Partida"/);
+  assert.match(fila, /"IA-OC-1107 \(CSC\)","pago programado 16\/12","924.94","","",/);
+});
