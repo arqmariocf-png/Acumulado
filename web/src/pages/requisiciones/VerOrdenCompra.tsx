@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { etiquetaFormaPago, etiquetaMetodoPago } from "../../lib/pagoSat";
 import { supabase } from "../../lib/supabase";
 import { abrirParaImprimir, abrirVentanaImpresion, cerrarVentanaImpresion } from "../../lib/imprimir";
 import { htmlOrdenCompra, type LineaOrdenCompra } from "../../lib/ordenCompraRq";
@@ -47,7 +48,7 @@ export function BotonVerOc({ ocId, etiqueta = "Ver orden", className }: { ocId: 
       // Membrete completo de la empresa y ficha del proveedor (Laura, 15-oct-2026).
       const [membrete, prov] = await Promise.all([membreteEmpresa((oc as { empresa_id: string }).empresa_id), datosProveedor((oc as { proveedor: string | null }).proveedor)]);
       const preciosConIva = pago?.fuente === "api";
-      const formaPago = [pago?.condicion_pago ? ({ contado: "Contado", credito: "Crédito", anticipo: "Anticipo", efectivo: "Efectivo" } as Record<string, string>)[pago.condicion_pago] : null, pago?.tipo_pago_backoffice].filter(Boolean).join(" · ") || null;
+      const formaPago = [pago?.tipo_pago_backoffice ? etiquetaFormaPago(pago.tipo_pago_backoffice) : null, etiquetaMetodoPago(pago?.condicion_pago)].filter(Boolean).join(" · ") || null;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const o = oc as any;
       const codigo: string = o.empresas?.codigo ?? "";

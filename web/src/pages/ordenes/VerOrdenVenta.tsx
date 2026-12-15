@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { etiquetaFormaPago, etiquetaMetodoPago } from "../../lib/pagoSat";
 import { supabase } from "../../lib/supabase";
 import { abrirParaImprimir, abrirVentanaImpresion, cerrarVentanaImpresion } from "../../lib/imprimir";
 import { htmlOrdenCompra, type LineaOrdenCompra } from "../../lib/ordenCompraRq";
@@ -31,7 +32,7 @@ export function BotonVerOv({ ovId, etiqueta = "Ver orden" }: { ovId: string; eti
       // Membrete completo y datos del cliente registrado (Mario, 15-oct-2026).
       const [membrete, cli] = await Promise.all([membreteEmpresa(o.empresa_id), datosCliente(o.cliente, o.empresa_id)]);
       const codigo: string = o.empresas?.codigo ?? "";
-      const condicion = o.condicion_pago ? ({ contado: "Contado", credito: "Crédito", anticipo: "Anticipo", efectivo: "Efectivo" } as Record<string, string>)[o.condicion_pago] : null;
+      const condicion = etiquetaMetodoPago(o.condicion_pago);
       const html = htmlOrdenCompra(
         {
           id_orden: o.id_ov,
@@ -54,7 +55,7 @@ export function BotonVerOv({ ovId, etiqueta = "Ver orden" }: { ovId: string; eti
           autorizada_en: null,
           autorizada_por: null,
           nota: o.notas ?? null,
-          forma_pago: [condicion, o.forma_pago].filter(Boolean).join(" · ") || null,
+          forma_pago: [o.forma_pago ? etiquetaFormaPago(o.forma_pago) : null, condicion].filter(Boolean).join(" · ") || null,
           titulo: "ORDEN DE VENTA",
           etiqueta_contraparte: "Cliente",
           sin_autorizacion: true,

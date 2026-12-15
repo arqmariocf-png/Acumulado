@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useEmpresasAlcance } from "../../components/SelectorEmpresa";
 import { BotonVerOc } from "../requisiciones/VerOrdenCompra";
-import { FORMAS_PAGO } from "../../lib/ordenesIa";
+import { OpcionesFormaPago, SelectMetodoPago, valorFormaPago } from "../../components/CamposPagoSat";
 import { empresaCompradoraSugerida, revisarCompraDesdeOv } from "../../lib/interempresa";
 
 const dinero = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
@@ -56,7 +56,7 @@ export function CompraInterempresaDesdeOv({ ovId, onCerrar, onGuardada }: { ovId
       }
       setOv(o as Ov);
       setLineas((l ?? []) as Linea[]);
-      setFormaPago(o.forma_pago ?? "Transferencia electrónica de fondos");
+      setFormaPago(o.forma_pago ? valorFormaPago(o.forma_pago) : "Transferencia electrónica de fondos");
       setCondicion(["contado", "credito", "anticipo"].includes(o.condicion_pago ?? "") ? (o.condicion_pago as string) : "credito");
       setProyecto(o.proyecto ?? "");
     })();
@@ -160,20 +160,12 @@ export function CompraInterempresaDesdeOv({ ovId, onCerrar, onGuardada }: { ovId
         <label className="text-xs text-slate-600">
           Forma de pago
           <select value={formaPago} onChange={(e) => setFormaPago(e.target.value)} className={campo}>
-            {FORMAS_PAGO.map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
+            <OpcionesFormaPago valor={formaPago} />
           </select>
         </label>
         <label className="text-xs text-slate-600">
-          Condición
-          <select value={condicion} onChange={(e) => setCondicion(e.target.value)} className={campo}>
-            <option value="credito">Crédito</option>
-            <option value="contado">Contado</option>
-            <option value="anticipo">Anticipo</option>
-          </select>
+          Método de pago
+          <SelectMetodoPago condicion={condicion} onChange={setCondicion} className={campo} />
         </label>
         <label className="text-xs text-slate-600 lg:col-span-3">
           Proyecto / obra

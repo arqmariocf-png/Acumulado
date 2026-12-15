@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { OpcionesFormaPago, SelectMetodoPago, valorFormaPago } from "../../components/CamposPagoSat";
 import { esObraActiva, obrasParaOv, useObrasActivasOv } from "../../components/ObraDeOv";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
@@ -8,7 +9,6 @@ import { BotonVerOv } from "./VerOrdenVenta";
 import { CampoBuscador } from "../../components/CampoBuscador";
 import { detalleContraparte, detalleItem, fechaCortaCatalogo, filtrarContrapartes, filtrarItems, filtrarObras, normalizarBusqueda, tienePartidas, type ContraparteCatalogo, type ItemCatalogo, type ObraCatalogo } from "../../lib/buscadorCaptura";
 import {
-  FORMAS_PAGO,
   importePartida,
   infoTipo,
   partidaVacia,
@@ -77,14 +77,14 @@ export function EditorOrden({
         const { data: o } = await supabase.from("ordenes_venta").select("empresa_id, cliente, proyecto, fecha_ov, forma_pago, condicion_pago, fecha_entrega, lugar_entrega, notas").eq("id", id).maybeSingle();
         const { data: l } = await supabase.from("ordenes_venta_lineas").select("concepto, unidad, cantidad, precio_base, iva").eq("orden_venta_id", id).order("numero");
         if (!vivo || !o) return;
-        setEnc({ empresaId: o.empresa_id, contraparte: o.cliente ?? "", proyecto: o.proyecto ?? "", fecha: o.fecha_ov ?? hoy(), formaPago: o.forma_pago ?? "", condicion: o.condicion_pago ?? "", fechaEntrega: o.fecha_entrega ?? "", lugarEntrega: o.lugar_entrega ?? "", notas: o.notas ?? "" });
+        setEnc({ empresaId: o.empresa_id, contraparte: o.cliente ?? "", proyecto: o.proyecto ?? "", fecha: o.fecha_ov ?? hoy(), formaPago: valorFormaPago(o.forma_pago), condicion: o.condicion_pago ?? "", fechaEntrega: o.fecha_entrega ?? "", lugarEntrega: o.lugar_entrega ?? "", notas: o.notas ?? "" });
         setPartidas([...(l ?? []).map((x) => ({ item: x.concepto ?? "", unidad: x.unidad ?? "", cantidad: x.cantidad ?? "", costo: x.precio_base ?? "", iva: x.iva ?? true })), partidaVacia()]);
       } else {
         const { data: o } = await supabase.from("ordenes_compra").select("empresa_id, tipo, proveedor, proyecto, fecha_creacion, tipo_pago_backoffice, condicion_pago, fecha_entrega, lugar_entrega, notas").eq("id", id).maybeSingle();
         const { data: l } = await supabase.from("ordenes_compra_lineas").select("item, unidad, cantidad, costo, iva").eq("orden_compra_id", id).order("numero");
         if (!vivo || !o) return;
         setTipoOrden(o.tipo as TipoOrden);
-        setEnc({ empresaId: o.empresa_id, contraparte: o.proveedor ?? "", proyecto: o.proyecto ?? "", fecha: o.fecha_creacion ?? hoy(), formaPago: o.tipo_pago_backoffice ?? "", condicion: o.condicion_pago ?? "", fechaEntrega: o.fecha_entrega ?? "", lugarEntrega: o.lugar_entrega ?? "", notas: o.notas ?? "" });
+        setEnc({ empresaId: o.empresa_id, contraparte: o.proveedor ?? "", proyecto: o.proyecto ?? "", fecha: o.fecha_creacion ?? hoy(), formaPago: valorFormaPago(o.tipo_pago_backoffice), condicion: o.condicion_pago ?? "", fechaEntrega: o.fecha_entrega ?? "", lugarEntrega: o.lugar_entrega ?? "", notas: o.notas ?? "" });
         setPartidas([...(l ?? []).map((x) => ({ item: x.item ?? "", unidad: x.unidad ?? "", cantidad: x.cantidad ?? "", costo: x.costo ?? "", iva: x.iva ?? true })), partidaVacia()]);
       }
       setCargado(true);
@@ -275,23 +275,12 @@ export function EditorOrden({
                 }}
                 className={`mt-1 ${campo} ${tipo !== "OV" && !enc.formaPago ? "border-amber-400" : ""}`}
               >
-                <option value="">{tipo === "OV" ? "—" : "Elige…"}</option>
-                {FORMAS_PAGO.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
+                <OpcionesFormaPago valor={enc.formaPago} vacio={tipo === "OV" ? "—" : "Elige…"} />
               </select>
             </label>
             <label className="text-xs text-slate-600">
-              Condición
-              <select value={enc.condicion} onChange={(e) => setEnc({ ...enc, condicion: e.target.value })} className={`mt-1 ${campo}`}>
-                <option value="">{tipo === "OV" ? "—" : "la define dirección"}</option>
-                <option value="contado">Contado</option>
-                <option value="credito">Crédito</option>
-                <option value="anticipo">Anticipo</option>
-                <option value="efectivo">Efectivo</option>
-              </select>
+              Método de pago
+              <SelectMetodoPago condicion={enc.condicion} onChange={(condicion) => setEnc({ ...enc, condicion })} vacio={tipo === "OV" ? "—" : "la define dirección"} className={`mt-1 ${campo}`} />
             </label>
             <label className="text-xs text-slate-600">
               Fecha de entrega

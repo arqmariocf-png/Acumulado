@@ -1,4 +1,5 @@
 import { vaAAlmacen } from "./pagosOc.ts";
+import { FORMAS_PAGO_SAT } from "./pagoSat.ts";
 /** Órdenes propias de Acumulado (OC / OS / OV con folio IA-<tipo>-0001).
  * Costos y precios de partida van SIN IVA; el IVA se calcula por partida.
  * Puro, con pruebas. La base recalcula todo en fn_orden_ia_guardar. */
@@ -13,7 +14,9 @@ export const TIPOS_ORDEN: { tipo: TipoOrden; titulo: string; corto: string; cont
 
 export const infoTipo = (t: TipoOrden) => TIPOS_ORDEN.find((x) => x.tipo === t)!;
 
-export const FORMAS_PAGO = ["Transferencia electrónica de fondos", "Efectivo", "Tarjeta de débito", "Tarjeta de crédito", "Cheque"];
+/** Formas de pago del SAT (Laura, 15-dic-2026); se guarda el nombre, se pinta
+ * con su clave ("03 Transferencia electrónica de fondos"). Ver `pagoSat.ts`. */
+export const FORMAS_PAGO = FORMAS_PAGO_SAT.map((f) => f.nombre);
 
 export interface PartidaCaptura {
   item: string;

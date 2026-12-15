@@ -3,7 +3,8 @@ import { supabase } from "../../lib/supabase";
 import { useEmpresasAlcance } from "../../components/SelectorEmpresa";
 import { BotonVerOc } from "../requisiciones/VerOrdenCompra";
 import { BotonVerOv } from "./VerOrdenVenta";
-import { FORMAS_PAGO, partidasParaGuardar } from "../../lib/ordenesIa";
+import { partidasParaGuardar } from "../../lib/ordenesIa";
+import { OpcionesFormaPago, SelectMetodoPago } from "../../components/CamposPagoSat";
 import { interempresaCompleta, partidasDesdeOrigen, partidasOrigen, partidasVenta, precioPartida, resumenInterempresa, revisarInterempresa, type PartidaInterempresa } from "../../lib/interempresa";
 
 const dinero = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2 });
@@ -170,19 +171,12 @@ export function VentaInterempresa({ ocId, onCerrar, onGuardada }: { ocId: string
             <label className="text-xs text-slate-600">
               Forma de pago
               <select value={formaPago} onChange={(e) => setFormaPago(e.target.value)} className={`mt-1 ${campo}`}>
-                {FORMAS_PAGO.map((f) => (
-                  <option key={f}>{f}</option>
-                ))}
+                <OpcionesFormaPago valor={formaPago} />
               </select>
             </label>
             <label className="text-xs text-slate-600">
-              Condición
-              <select value={condicion} onChange={(e) => setCondicion(e.target.value)} className={`mt-1 ${campo}`}>
-                <option value="credito">Crédito</option>
-                <option value="contado">Contado</option>
-                <option value="anticipo">Anticipo</option>
-                <option value="efectivo">Efectivo</option>
-              </select>
+              Método de pago
+              <SelectMetodoPago condicion={condicion} onChange={setCondicion} className={`mt-1 ${campo}`} />
             </label>
             <label className="text-xs text-slate-600 lg:col-span-2">
               Proyecto / obra
