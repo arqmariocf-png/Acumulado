@@ -5603,6 +5603,13 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   editor de OC/OS/OV, Venta inter empresa y OC inter empresa; OC y OV impresas
   dicen "03 Transferencia… · PPD · Pago en parcialidades o diferido";
   `facturacion.ts` usa el mismo catálogo.
+- **Christian con herramienta y la obra de muretes (16-dic-2026, Mario: "activa
+  muros y sellos a Christian como encargado"; "me habilitas el módulo de
+  herramientas, no me deja pedir")**: Christian Bonifacio (responsable BBVA, CSC)
+  quedó en `proyecto_encargados` de "Muretes y sellos de concreto estampado –
+  Jimortox" y con permiso por persona 'herramienta' (opera: ve las 137 piezas de
+  CSC, 110 personas, asigna y surte). Pedir ya lo dejaba la base (probado en
+  rollback); no había ningún intento fallido en los registros.
 - **Laura y Alma asignan herramienta (1-dic-2026, Mario)**: permiso por persona
   'herramienta' a Laura (dirección; antes solo veía) y a Alma García (almacén;
   ya podía por rol). Probado en rollback: Laura asigna HE-CSC-0001.
