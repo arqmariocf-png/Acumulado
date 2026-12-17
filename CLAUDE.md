@@ -5610,6 +5610,15 @@ Cambios chicos partiendo de `main`, mezclando pronto.
   Jimortox" y con permiso por persona 'herramienta' (opera: ve las 137 piezas de
   CSC, 110 personas, asigna y surte). Pedir ya lo dejaba la base (probado en
   rollback); no había ningún intento fallido en los registros.
+- **Seis OC de Cruz Azul canceladas por duplicadas (17-dic-2026, Laura: "las
+  cambié de orden porque se habían pagado con mi tarjeta y ajusté el monto en una
+  sola OC")**: IA-OC-0119, 0143, 0144, 0223, 0224 y 0274 (AEP, $51,889.84)
+  canceladas a nombre de Laura con `fn_orden_ia_cancelar`. Ya tenían entrada de
+  almacén del 12-nov: los movimientos se quedaron en existencias, sin OC
+  (`orden_compra_id` y `linea_orden_compra_id` en null, comentario "Era de
+  IA-OC-…"); si Laura dice qué OC las sustituye, se ligan a esa. La IA-OC-0273
+  se quedó (pago $43,373.31 del 18-nov, BBVA, con comprobante). Las OV inter
+  empresa IA-OV-0019 y 0032 (de la 0119 y la 0223) siguen vivas.
 - **Laura y Alma asignan herramienta (1-dic-2026, Mario)**: permiso por persona
   'herramienta' a Laura (dirección; antes solo veía) y a Alma García (almacén;
   ya podía por rol). Probado en rollback: Laura asigna HE-CSC-0001.
