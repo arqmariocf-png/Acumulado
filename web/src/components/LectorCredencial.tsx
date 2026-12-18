@@ -25,7 +25,7 @@ async function leerCredencial(codigo: string): Promise<PersonaCredencial> {
 /** Lee la credencial QR del personaje: con la cámara del equipo o con un
  * lector de mano (escribe el código y Enter). Quien atiende comedor,
  * almacén o mostrador ve quién es. */
-export function LectorCredencial({ titulo = "Escanear credencial", onLeida }: { titulo?: string; onLeida: (p: PersonaCredencial) => void }) {
+export function LectorCredencial({ titulo = "Escanear credencial", onLeida }: { titulo?: string; onLeida: (p: PersonaCredencial, codigo: string) => void }) {
   const [texto, setTexto] = useState("");
   const [camara, setCamara] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function LectorCredencial({ titulo = "Escanear credencial", onLeida }: { 
     setLeyendo(true);
     setError(null);
     try {
-      onLeida(await leerCredencial(codigo));
+      onLeida(await leerCredencial(codigo), codigo.trim());
       setTexto("");
       setCamara(false);
     } catch (e) {

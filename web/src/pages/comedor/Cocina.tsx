@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
-import { cuentaParaCocina, porAutorizar, porPreparar, type PedidoComedor } from "../../lib/comedor";
+import { cuentaParaCocina, porAutorizar, porPreparar, productosMostrador, ventaMostrador, type PedidoComedor } from "../../lib/comedor";
 import { hoyMx, mensajeError, useConfigComedor } from "./comun";
 import { FichaCredencial, LectorCredencial, type PersonaCredencial } from "../../components/LectorCredencial";
 
@@ -30,6 +30,9 @@ export function Cocina() {
   const [nuevo, setNuevo] = useState({ nombre: "", categoria: "", descripcion: "", precio: "" });
   const [buscar, setBuscar] = useState("");
   const [credencial, setCredencial] = useState<PersonaCredencial | null>(null);
+  // Código de la credencial leída: con él se cobra en el mostrador (18-dic-2026).
+  const [codigoQr, setCodigoQr] = useState("");
+  const [cantidades, setCantidades] = useState<Record<string, number>>({});
   const [rechazando, setRechazando] = useState<{ id: string; motivo: string } | null>(null);
 
   const refrescar = () => queryClient.invalidateQueries({ queryKey: ["comedor"] });
@@ -167,6 +170,20 @@ export function Cocina() {
     onError: falla,
   });
 
+  const vender = useMutation({
+    mutationFn: async (lineas: { platillo_id: string; cantidad: number }[]) => {
+      const { error } = await supabase.rpc("fn_comedor_venta_qr", { p_codigo: codigoQr, p_lineas: lineas, p_nota: null });
+      if (error) throw error;
+    },
+    onSuccess: (_d, lineas) => {
+      const v = ventaMostrador(productosMostrador(platillos), Object.fromEntries(lineas.map((l) => [l.platillo_id, l.cantidad])));
+      setAviso(`Cobrado a ${credencial?.nombre ?? "la persona"}: ${moneda(v.total)}. Se descuenta vía nómina y ya se avisó a dirección, tesorería y RH.`);
+      setCantidades({});
+      refrescar();
+    },
+    onError: falla,
+  });
+
   const guardarHora = useMutation({
     mutationFn: async (hora: string) => {
       const { error } = await supabase.from("comedor_config").update({ hora_limite: hora, updated_at: new Date().toISOString() }).eq("grupo_id", config!.grupo_id);
@@ -191,7 +208,12 @@ export function Cocina() {
     <div className="space-y-5">
       {/* Entrega con la credencial QR del personaje (18-oct-2026). */}
       <div className="space-y-2">
-        <LectorCredencial titulo="Entregar con la credencial del trabajador" onLeida={setCredencial} />
+        <LectorCredencial titulo="Entregar con la credencial del trabajador" onLeida={(p, codigo) => {
+            setCredencial(p);
+            setCodigoQr(codigo);
+            setCantidades({});
+          }}
+        />
         {credencial && (
           <FichaCredencial persona={credencial}>
             {!credencial.comedor ? (
@@ -218,6 +240,14 @@ export function Cocina() {
                 </button>
               </div>
             )}
+            <VentaMostrador
+              productos={productosMostrador(platillos)}
+              cantidades={cantidades}
+              setCantidades={setCantidades}
+              expediente={credencial.expediente}
+              cobrando={vender.isPending}
+              onCobrar={(lineas) => vender.mutate(lineas)}
+            />
           </FichaCredencial>
         )}
       </div>
@@ -247,6 +277,7 @@ export function Cocina() {
               <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
                 <span className="font-medium">{p.trabajador_nombre}</span>
                 {p.turno && <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-800">turno {p.turno}</span>}
+                {p.origen === "mostrador" && <span className="rounded bg-emerald-50 px-1.5 text-xs text-emerald-800">mostrador (QR)</span>}
                 <span className="text-slate-700">{p.detalle}</span>
                 {p.nota && <span className="text-xs text-slate-500">“{p.nota}”</span>}
                 <span className="ml-auto tabular-nums">{moneda(Number(p.total))}</span>
@@ -300,6 +331,7 @@ export function Cocina() {
                 <span className="font-medium">{p.trabajador_nombre}</span>
                 <span className="text-xs text-slate-500">{p.empresa_trabajador}</span>
                 {p.turno && <span className="rounded bg-indigo-50 px-1.5 text-xs text-indigo-800">turno {p.turno}</span>}
+                {p.origen === "mostrador" && <span className="rounded bg-emerald-50 px-1.5 text-xs text-emerald-800">mostrador (QR)</span>}
                 {p.fuera_de_hora && (
                   <span className={`rounded px-1.5 text-xs ${p.estado === "rechazado" ? "bg-red-50 text-red-800" : p.estado === "por_autorizar" ? "bg-amber-100 text-amber-900" : "bg-emerald-50 text-emerald-800"}`}>
                     {p.estado === "rechazado" ? "fuera de horario · rechazado" : p.estado === "por_autorizar" ? "fuera de horario · por autorizar" : `fuera de horario · autorizó ${p.autorizado_por_nombre ?? "cocina"}`}
@@ -400,6 +432,64 @@ export function Cocina() {
           </button>
         </form>
       </section>
+    </div>
+  );
+}
+
+/** Venta en el mostrador con la credencial QR: refrescos (y lo que haya
+ * activo) que se pagan con su QR y se descuentan vía nómina. */
+function VentaMostrador({
+  productos,
+  cantidades,
+  setCantidades,
+  expediente,
+  cobrando,
+  onCobrar,
+}: {
+  productos: Platillo[];
+  cantidades: Record<string, number>;
+  setCantidades: (c: Record<string, number>) => void;
+  expediente: boolean;
+  cobrando: boolean;
+  onCobrar: (lineas: { platillo_id: string; cantidad: number }[]) => void;
+}) {
+  const venta = ventaMostrador(productos, cantidades);
+  const cambiar = (id: string, delta: number) => setCantidades({ ...cantidades, [id]: Math.max(0, (cantidades[id] ?? 0) + delta) });
+  if (!expediente) {
+    return <p className="mt-2 text-amber-800">Sin expediente activo en RH: no se le puede cobrar con su QR (no hay a quién descontarle).</p>;
+  }
+  return (
+    <div className="mt-2 rounded border border-emerald-200 bg-white p-2">
+      <p className="text-xs font-semibold text-slate-700">Cobrar con su QR · se descuenta vía nómina</p>
+      <ul className="mt-1 divide-y divide-slate-100">
+        {productos.map((p) => (
+          <li key={p.id} className="flex items-center gap-2 py-1">
+            <span className="min-w-0 flex-1 truncate">
+              {p.nombre} <span className="text-xs text-slate-500">{moneda(p.precio)}</span>
+            </span>
+            <button type="button" className="h-8 w-8 rounded border border-slate-300 text-lg leading-none" onClick={() => cambiar(p.id, -1)} aria-label={`Quitar ${p.nombre}`}>
+              −
+            </button>
+            <span className="w-6 text-center tabular-nums">{cantidades[p.id] ?? 0}</span>
+            <button type="button" className="h-8 w-8 rounded border border-slate-300 text-lg leading-none" onClick={() => cambiar(p.id, 1)} aria-label={`Agregar ${p.nombre}`}>
+              +
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="font-semibold">Total {moneda(venta.total)}</span>
+        <button
+          type="button"
+          className="rounded bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+          disabled={cobrando || venta.lineas.length === 0}
+          onClick={() => {
+            if (window.confirm(`¿Cobrar ${moneda(venta.total)} a su nómina?`)) onCobrar(venta.lineas);
+          }}
+        >
+          {cobrando ? "Cobrando…" : "Cobrar a su nómina"}
+        </button>
+      </div>
     </div>
   );
 }

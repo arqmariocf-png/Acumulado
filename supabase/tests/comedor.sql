@@ -35,7 +35,8 @@ insert into public.comedor_platillos (empresa_id, nombre, precio) values
   ((select empresa_id from public.comedor_config limit 1), 'Comida corrida', 65),
   ((select empresa_id from public.comedor_config limit 1), 'Agua del día', 15);
 insert into public.comedor_menu (empresa_id, fecha, platillo_id)
-select p.empresa_id, current_date + 1, p.id from public.comedor_platillos p;
+select p.empresa_id, current_date + 1, p.id from public.comedor_platillos p
+ where p.nombre in ('Comida corrida', 'Agua del día');
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cierrePedido, csvNomina, porPreparar, puedePedir, resumenNomina, totalSeleccion, type PedidoComedor } from "./comedor.ts";
+import { cierrePedido, csvNomina, porPreparar, puedePedir, resumenNomina, totalSeleccion, type PedidoComedor, productosMostrador, ventaMostrador } from "./comedor.ts";
 
 test("hora límite en hora de México", () => {
   assert.equal(cierrePedido("2026-10-01", "11:00").toISOString(), "2026-10-01T17:00:00.000Z");
@@ -77,4 +77,18 @@ test("fuera de horario: no se prepara hasta que la cocina lo autoriza (4-dic-202
   assert.match(textoEstadoPedido(tarde), /esperando autorización/);
   assert.equal(textoEstadoPedido(rechazado), "no autorizado: ya no hay");
   assert.match(textoEstadoPedido({ ...tarde, estado: "pedido" }), /autorizado fuera de horario/);
+});
+
+test("venta en el mostrador: bebidas primero, solo activos, total", () => {
+  const prods = [
+    { id: "a", nombre: "Menú ejecutivo", precio: 90, categoria: "Comida", activo: true },
+    { id: "b", nombre: "Coca-Cola retornable 2.5 L", precio: 38, categoria: "Bebidas", activo: true },
+    { id: "c", nombre: "Coca-Cola desechable 3 L", precio: 49, categoria: "Bebidas", activo: true },
+    { id: "d", nombre: "Agua", precio: 10, categoria: "Bebidas", activo: false },
+  ];
+  assert.deepEqual(productosMostrador(prods).map((p) => p.id), ["c", "b", "a"]);
+  const v = ventaMostrador(prods, { b: 2, c: 1, a: 0, d: 3.7 });
+  assert.deepEqual(v.lineas, [{ platillo_id: "b", cantidad: 2 }, { platillo_id: "c", cantidad: 1 }, { platillo_id: "d", cantidad: 3 }]);
+  assert.equal(ventaMostrador(prods.slice(0, 3), { b: 2, c: 1 }).total, 125);
+  assert.equal(ventaMostrador(prods, {}).lineas.length, 0);
 });
