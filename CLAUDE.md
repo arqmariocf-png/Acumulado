@@ -2618,6 +2618,32 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   Desayuno ejecutivo ($60) y Menú ejecutivo ($90) quedaron fijos: menú del
   19-nov al 2-dic. Mismo día se mandó por `fn_push_aviso` "Comedor: ya puedes
   pedir tu comida" a los 29 activos de LOMA con notificaciones (de 62).
+- **Refrescos con el QR y aviso de descuento (18-dic-2026, Mario: "agregar la
+  Coca-Cola retornable de 2½ litros a $38 y la de 3 litros desechable a $49 en
+  el comedor para que paguen con el QR; mándame notificación a mí, a Delia y a
+  Eréndira para que se le descuente en automático vía nómina")**
+  (`20261218090000`, aplicada como `comedor_venta_qr`): platillos **Coca-Cola
+  retornable 2.5 L** ($38) y **Coca-Cola desechable 3 L** ($49), categoría
+  Bebidas, fijos (siempre en el menú). `comedor_pedidos.origen` 'app' |
+  'mostrador'; el único por persona, día y turno solo aplica a 'app'
+  (`comedor_pedidos_persona_dia_turno_app`), y `fn_comedor_pedir` y
+  `fn_credencial_leer` solo miran los 'app'. **`fn_comedor_venta_qr(codigo,
+  lineas, nota)`** (definer; `auth_opera_comedor`: Moni): con el código de la
+  credencial QR (misma validación que `fn_credencial_leer`; exige expediente
+  activo) crea un pedido de hoy ya **entregado** con origen 'mostrador' y los
+  productos activos del comedor (no pide menú; varias ventas al día). Entra
+  solo al corte y al descuento vía nómina (lo entregado). Constraint trigger
+  diferido `comedor_pedidos_aviso_descuento`: al entregarse algo del mostrador
+  o con categoría Bebida*, push "Comedor: descontar vía nómina · <nombre>
+  (<empresa>) se llevó 2 × Coca-Cola… · total $X" a
+  `comedor_config.aviso_descuento_a` (LOMA: Mario, Delia —la corporativo, no la
+  cuenta duplicada administrativa— y Eréndira) → `/comedor?tab=nomina`. En
+  Cocina, al escanear la credencial sale "Cobrar con su QR · se descuenta vía
+  nómina" (bebidas primero, +/−, total, confirmación; `productosMostrador`,
+  `ventaMostrador` en `lib/comedor.ts`, con prueba) y la lista marca "mostrador
+  (QR)"; `LectorCredencial.onLeida(persona, codigo)`. Probado en rollback como
+  Moni: 2 + 2 Cocas a Jonathan = $174, 1 aviso. Ojo: Eréndira no tenía ningún
+  dispositivo con notificaciones (0 en `push_subscripciones`).
 - **Encargada de cocina (19-oct-2026, Mario: "Moni Moreno será la
   encargada de comedor; únicamente va a ver las comidas que el personal
   solicite")**: Monica Moreno Rojas (morenorojasmoni79@gmail.com, operativo,

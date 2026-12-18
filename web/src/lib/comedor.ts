@@ -28,6 +28,9 @@ export interface PedidoComedor {
   nota?: string | null;
   autorizado_por_nombre?: string | null;
   rechazo_motivo?: string | null;
+  /** 'app' = lo pidió desde su teléfono; 'mostrador' = se lo vendió la cocina
+   * escaneando su credencial QR (18-dic-2026, refrescos). */
+  origen?: "app" | "mostrador";
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -128,4 +131,38 @@ export function textoEstadoPedido(p: PedidoComedor): string {
   if (p.descuento_aplicado_en) return "descontado";
   if (p.estado === "entregado") return "por descontar";
   return p.fuera_de_hora ? "autorizado fuera de horario · por entregar" : "por entregar";
+}
+
+// Venta en el mostrador con la credencial QR (18-dic-2026, Mario: refrescos
+// que se pagan con el QR y se descuentan vía nómina).
+
+export interface ProductoVenta {
+  id: string;
+  nombre: string;
+  precio: number;
+  categoria: string | null;
+  activo: boolean;
+}
+
+/** Productos para vender en el mostrador: activos, bebidas primero. */
+export function productosMostrador<T extends ProductoVenta>(platillos: T[]): T[] {
+  const esBebida = (p: ProductoVenta) => /^bebida/i.test((p.categoria ?? "").trim());
+  return platillos
+    .filter((p) => p.activo)
+    .sort((a, b) => Number(esBebida(b)) - Number(esBebida(a)) || a.nombre.localeCompare(b.nombre, "es"));
+}
+
+/** Renglones para fn_comedor_venta_qr (solo cantidades enteras > 0) y su total. */
+export function ventaMostrador(productos: ProductoVenta[], cantidades: Record<string, number>) {
+  const lineas: { platillo_id: string; cantidad: number }[] = [];
+  let total = 0;
+  let piezas = 0;
+  for (const p of productos) {
+    const c = Math.floor(Number(cantidades[p.id] ?? 0));
+    if (!(c > 0)) continue;
+    lineas.push({ platillo_id: p.id, cantidad: c });
+    total += p.precio * c;
+    piezas += c;
+  }
+  return { lineas, total: r2(total), piezas };
 }
