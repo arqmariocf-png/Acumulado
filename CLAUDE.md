@@ -2065,6 +2065,19 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   sin comprobante) e IA-OS-0434 (ERG, Estación Gemma $1,000, pendiente) pasan a
   transferencia: condición vacía y pago con método transferencia sin cuenta
   (la 0418 sigue pagada; Delia le sube el comprobante en Tesorería).
+  **Lo que Delia paga se ve en la hoja (21-dic-2026, Mario: "a Laura en su
+  programación de pagos no actualiza los pagos que realiza Delia y tampoco
+  refleja los saldos al día")**: la hoja solo traía pagos con fecha = la hoja o
+  pendientes; uno programado el 18 que Delia pagó el 21 desaparecía y, como el
+  último estado de cuenta era del 17, el saldo quedaba inflado. Ahora
+  `HojaPagosDia` trae también lo pagado en los últimos 45 días (con
+  `cuenta_id`) y `armarHojaPagos` lo lista y resta si `pagado_en` es posterior
+  al estado de cuenta de SU cuenta (`CuentaHoja.cuenta_id`; si el pago no tiene
+  cuenta, el de la empresa), con comentario "programado para el dd/mm"; el
+  efectivo no. Pagos, entradas, saldos y fechas de estado de cuenta se
+  refrescan solos cada minuto y al volver a la pestaña, y la hoja trae "↻
+  Actualizar". Los saldos solo se mueven cuando Delia sube el estado de cuenta
+  (al 21-dic casi todas las cuentas estaban al 17).
   **Comprobantes (30-sep)**: aviso arriba de Tesorería (también en el
   inicio) con el % de pagos pagados sin comprobante y la lista para subirlos
   (`components/PagosSinComprobante.tsx`, `lib/comprobantesPago.ts`), KPI
