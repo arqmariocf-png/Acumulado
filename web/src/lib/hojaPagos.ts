@@ -5,6 +5,8 @@
 // Sin DOM: se prueba en node y arma también el HTML imprimible y el CSV.
 
 export interface CuentaHoja {
+  /** Para saber hasta qué día está al día la cuenta de la que salió cada pago. */
+  cuenta_id?: string;
   empresa_id: string;
   empresa_nombre: string;
   banco: string;
@@ -43,6 +45,8 @@ export interface PagoHoja {
   pagado_en?: string | null;
   /** proveedor · nomina · mano_obra · traspaso · prestamo (8-oct-2026). */
   tipo?: TipoPago | null;
+  /** Cuenta de la que salió (la elige tesorería). */
+  cuenta_id?: string | null;
 }
 
 export type TipoPago = "proveedor" | "nomina" | "mano_obra" | "traspaso" | "prestamo";
@@ -147,9 +151,19 @@ export function armarHojaPagos(cuentas: CuentaHoja[], pagos: PagoHoja[], fecha: 
   // ese día ya está restado en el saldo inicial (también los de la misma
   // fecha de la hoja cuando ya se subió el estado de cuenta de ese día).
   const corte = new Map<string, string>();
+  const corteCuenta = new Map<string, string>();
   for (const c of cuentas) {
     if (c.saldo_al && (corte.get(c.empresa_id) ?? "") < c.saldo_al) corte.set(c.empresa_id, c.saldo_al);
+    if (c.cuenta_id && c.saldo_al) corteCuenta.set(c.cuenta_id, c.saldo_al);
   }
+  // Hasta qué día ya está en el banco un pago: el estado de cuenta de SU
+  // cuenta si se sabe, si no el más reciente de la empresa.
+  const corteDe = (p: PagoHoja) => (p.cuenta_id && corteCuenta.get(p.cuenta_id)) || corte.get(p.empresa_id) || "";
+  // Pagado por tesorería después del último estado de cuenta (21-dic-2026,
+  // Laura: "no actualiza los pagos que realiza Delia"): Delia paga hoy algo
+  // programado para otro día; el banco todavía no lo trae, así que se resta y
+  // se lista aunque su fecha programada no sea la de la hoja.
+  const pagadoSinBanco = (p: PagoHoja) => p.estatus === "pagado" && !!p.pagado_en && p.pagado_en <= fecha && p.pagado_en > corteDe(p);
   for (const c of cuentas) {
     const h = hoja(c.empresa_id, c.empresa_nombre);
     // Si el estado de cuenta ya trae el día de la hoja, el saldo que cuenta
@@ -182,7 +196,7 @@ export function armarHojaPagos(cuentas: CuentaHoja[], pagos: PagoHoja[], fecha: 
       comentarios: coment.length ? coment.join(" · ") : null,
     });
   }
-  const delDia = pagos.filter(tocaHoy);
+  const delDia = pagos.filter((p) => tocaHoy(p) || (p.metodo !== "efectivo" && pagadoSinBanco(p)));
   // OC de la más reciente a la más vieja (folio como número), luego los
   // pagos sin OC (nómina, préstamos…).
   delDia.sort((a, b) => {
@@ -214,13 +228,14 @@ export function armarHojaPagos(cuentas: CuentaHoja[], pagos: PagoHoja[], fecha: 
     // (29-oct-2026): si el estado de cuenta ya llega al día del pago, el
     // cargo ya está en el saldo inicial; se lista sin restarlo.
     const pagadoAntes = p.estatus === "pagado" && !!p.pagado_en && p.pagado_en < fecha;
-    const yaEnSaldo = p.estatus === "pagado" && !!p.pagado_en && p.pagado_en <= fecha && p.pagado_en <= (corte.get(p.empresa_id) ?? "");
+    const yaEnSaldo = p.estatus === "pagado" && !!p.pagado_en && p.pagado_en <= fecha && p.pagado_en <= corteDe(p);
     if (!yaEnSaldo) {
       h.cargos = r2(h.cargos + monto);
       h.saldo = r2(h.saldo - monto);
     }
     const comentarios = [
-      p.fecha_programada < fecha ? `vencido del ${ddmm(p.fecha_programada)}` : null,
+      p.fecha_programada < fecha && p.estatus !== "pagado" ? `vencido del ${ddmm(p.fecha_programada)}` : null,
+      p.fecha_programada !== fecha && p.estatus === "pagado" ? `programado para el ${ddmm(p.fecha_programada)}` : null,
       p.estatus === "pagado" ? `pagado${pagadoAntes ? ` el ${ddmm(p.pagado_en!)}` : ""}${p.referencia ? ` · ref ${p.referencia}` : ""}` : null,
       yaEnSaldo ? "ya está en el saldo del banco; no se resta otra vez" : pagadoAntes ? "aún no está en el estado de cuenta" : null,
       p.notas,

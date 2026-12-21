@@ -157,3 +157,29 @@ test("estado de cuenta del mismo día ya subido: el saldo inicial es el del día
   assert.equal(h2.renglones.find((r) => r.oc === "41500")!.cargo, 50000);
   assert.deepEqual(notaSaldoInicial("2026-10-29", "2026-10-29"), { texto: "estado de cuenta al 29/10, ya con los movimientos de ese día", viejo: false });
 });
+
+test("pagado por tesorería después del último estado de cuenta: aparece y se resta aunque estaba programado otro día (21-dic-2026)", () => {
+  const cs: CuentaHoja[] = [
+    { cuenta_id: "c5859", ...AEP, banco: "BBVA", ultimos_4: "5859", alias: null, saldo_inicial: 10000, saldo_al: "2026-12-17" },
+    { cuenta_id: "c1273", ...AEP, banco: "Banorte", ultimos_4: "1273", alias: null, saldo_inicial: 5000, saldo_al: "2026-12-15" },
+  ];
+  const pagos = [
+    // Programado el 18, Delia lo pagó el 21 desde BBVA: el banco llega al 17.
+    pago({ id_orden: "IA-OC-1", beneficiario: "Tobala", monto: 2637.37, fecha_programada: "2026-12-18", estatus: "pagado", pagado_en: "2026-12-21", cuenta_id: "c5859" }),
+    // Pagado el 16 desde BBVA: ya está en el estado de cuenta (al 17) → no sale.
+    pago({ id_orden: "IA-OC-2", beneficiario: "Viejo", monto: 999, fecha_programada: "2026-12-16", estatus: "pagado", pagado_en: "2026-12-16", cuenta_id: "c5859" }),
+    // Pagado el 16 desde Banorte (al 15): todavía no está en el banco → se resta.
+    pago({ id_orden: "IA-OC-3", beneficiario: "Banorte", monto: 300, fecha_programada: "2026-12-16", estatus: "pagado", pagado_en: "2026-12-16", cuenta_id: "c1273" }),
+    // Efectivo pagado después: no sale del banco, no se agrega.
+    pago({ id_orden: "IA-OC-4", beneficiario: "Caja", monto: 50, fecha_programada: "2026-12-18", estatus: "pagado", pagado_en: "2026-12-21", metodo: "efectivo" }),
+  ];
+  const [h] = armarHojaPagos(cs, pagos, "2026-12-21");
+  const ocs = h.renglones.filter((r) => r.tipo === "pago").map((r) => r.oc);
+  assert.deepEqual(ocs.sort(), ["IA-OC-1", "IA-OC-3"]);
+  const r1 = h.renglones.find((r) => r.oc === "IA-OC-1")!;
+  assert.equal(r1.cargo, 2637.37);
+  assert.match(r1.comentarios!, /programado para el 18\/12/);
+  assert.doesNotMatch(r1.comentarios!, /vencido/);
+  assert.equal(h.cargos, 2937.37);
+  assert.equal(h.saldo, 12062.63);
+});

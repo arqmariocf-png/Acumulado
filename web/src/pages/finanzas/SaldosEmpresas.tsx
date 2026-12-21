@@ -24,6 +24,8 @@ export function useSaldosDia(fecha: string) {
       if (error) throw error;
       return (data ?? []) as FilaSaldoCuenta[];
     },
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -42,6 +44,8 @@ export function useFechasEstadoCuenta(fecha: string) {
         ((data ?? []) as { cuenta_id: string; ultimo_movimiento: string | null; estado_cuenta_al: string | null }[]).map((r) => [r.cuenta_id, { al: r.estado_cuenta_al, ultimo: r.ultimo_movimiento }]),
       );
     },
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 

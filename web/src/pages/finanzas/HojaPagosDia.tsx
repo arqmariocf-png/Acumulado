@@ -1,11 +1,22 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
 import { armarHojaPagos, csvHojaPagos, htmlHojaPagos, type EntradaHoja, type PagoHoja } from "../../lib/hojaPagos";
 import { abrirParaImprimir, abrirVentanaImpresion } from "../../lib/imprimir";
 import { useFechasEstadoCuenta, useSaldosDia } from "./SaldosEmpresas";
 import { descargarCsv } from "../../lib/descargarArchivo";
+
+/** Se vuelve a consultar sola cada minuto y al regresar a la pestaña, para
+ * ver lo que tesorería va pagando y los estados de cuenta que se suben
+ * (21-dic-2026, Laura: "no actualiza los pagos que realiza Delia"). */
+const REFRESCO = { refetchInterval: 60_000, refetchOnWindowFocus: true } as const;
+
+function restarDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - dias);
+  return d.toISOString().slice(0, 10);
+}
 
 function fechaCorta(iso: string): string {
   const [a, m, d] = iso.split("-");
@@ -18,6 +29,17 @@ function fechaCorta(iso: string): string {
 export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; hoy: string }) {
   const [fecha, setFecha] = useState(hoy);
   const [abierta, setAbierta] = useState(true);
+  const qc = useQueryClient();
+  const [actualizando, setActualizando] = useState(false);
+  const actualizar = async () => {
+    setActualizando(true);
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["pagos-programados"] }),
+      qc.invalidateQueries({ queryKey: ["saldos-dia"] }),
+      qc.invalidateQueries({ queryKey: ["cuentas-estado-cuenta-al"] }),
+    ]);
+    setActualizando(false);
+  };
   const { data: saldos, isLoading: cargandoSaldos } = useSaldosDia(fecha);
   // Hasta qué día está al día cada cuenta (último estado de cuenta cargado,
   // aunque no trajera movimientos nuevos) y su último movimiento.
@@ -27,14 +49,17 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
     queryFn: async () => {
       const { data, error: err } = await supabase
         .from("v_pagos_programados")
-        .select("empresa_id, empresa_nombre, id_orden, beneficiario, concepto, monto, fecha_programada, estatus, metodo, tipo_pago_backoffice, oc_proyecto, notas, referencia, pagado_en, tipo")
+        .select("empresa_id, empresa_nombre, cuenta_id, id_orden, beneficiario, concepto, monto, fecha_programada, estatus, metodo, tipo_pago_backoffice, oc_proyecto, notas, referencia, pagado_en, tipo")
         .neq("estatus", "cancelado")
-        // Del día, vencidos sin pagar y TODO lo pendiente a futuro (10-nov-2026,
-        // Laura: "que todo lo que programe se vea").
-        .or(`fecha_programada.eq.${fecha},estatus.eq.pendiente`);
+        // Del día, vencidos sin pagar, TODO lo pendiente a futuro (10-nov-2026,
+        // Laura: "que todo lo que programe se vea") y lo que tesorería pagó en
+        // los últimos 45 días aunque estuviera programado para otro día: si el
+        // estado de cuenta todavía no lo trae, se resta (21-dic-2026).
+        .or(`fecha_programada.eq.${fecha},estatus.eq.pendiente,and(estatus.eq.pagado,pagado_en.gte.${restarDias(fecha, 45)},pagado_en.lte.${fecha})`);
       if (err) throw err;
       return (data ?? []) as PagoHoja[];
     },
+    ...REFRESCO,
   });
 
   // Traspasos y préstamos que llegan a otra empresa o cuenta: abono en la
@@ -68,12 +93,13 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
         }),
       );
     },
+    ...REFRESCO,
   });
 
   const hojas = useMemo(
     () =>
       armarHojaPagos(
-        (saldos ?? []).map((s) => ({ empresa_id: s.empresa_id, empresa_nombre: s.empresa_nombre, banco: s.banco, ultimos_4: s.ultimos_4, alias: s.alias, saldo_inicial: Number(s.saldo_inicial), saldo_final: Number(s.saldo_final), saldo_al: saldoAl ? (saldoAl.get(s.cuenta_id)?.al ?? null) : undefined, ultimo_movimiento: saldoAl?.get(s.cuenta_id)?.ultimo ?? null })),
+        (saldos ?? []).map((s) => ({ cuenta_id: s.cuenta_id, empresa_id: s.empresa_id, empresa_nombre: s.empresa_nombre, banco: s.banco, ultimos_4: s.ultimos_4, alias: s.alias, saldo_inicial: Number(s.saldo_inicial), saldo_final: Number(s.saldo_final), saldo_al: saldoAl ? (saldoAl.get(s.cuenta_id)?.al ?? null) : undefined, ultimo_movimiento: saldoAl?.get(s.cuenta_id)?.ultimo ?? null })),
         pagos ?? [],
         fecha,
         entradas ?? [],
@@ -97,8 +123,11 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
           {abierta ? "▾" : "▸"} Hoja de pagos del día por empresa
         </button>
         <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value || hoy)} className="rounded border border-slate-300 px-2 py-1 text-xs" />
-        <span className="text-xs text-slate-500">saldo inicial de cada cuenta, más traspasos y préstamos que llegan, menos OC, nómina, mano de obra, traspasos y préstamos del día (y los vencidos sin pagar); el efectivo y lo programado para después se listan aparte, sin restar</span>
+        <span className="text-xs text-slate-500">saldo inicial de cada cuenta, más traspasos y préstamos que llegan, menos OC, nómina, mano de obra, traspasos y préstamos del día (y los vencidos sin pagar, más lo que tesorería ya pagó y aún no trae el estado de cuenta); se actualiza sola cada minuto; el efectivo y lo programado para después se listan aparte, sin restar</span>
         <span className="ml-auto flex gap-2">
+          <button type="button" onClick={actualizar} disabled={actualizando} className="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50" title="Volver a traer pagos y saldos">
+            {actualizando ? "Actualizando…" : "↻ Actualizar"}
+          </button>
           <button type="button" onClick={imprimir} disabled={hojas.length === 0} className="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50">
             Imprimir
           </button>
