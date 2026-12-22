@@ -10,6 +10,7 @@ import { BotonSincronizarOcOv } from "../../components/BotonSincronizarOcOv";
 import { AltaOcManual } from "../../components/AltaOcManual";
 import { BotonVerOc } from "../requisiciones/VerOrdenCompra";
 import { ComprobantePago } from "../../components/ComprobantePago";
+import { PagosSinComprobante } from "../../components/PagosSinComprobante";
 import { TraspasosNomina } from "./TraspasosNomina";
 import { estaDevuelto, textoDevolucion } from "../../lib/regresarPago";
 import { necesitaCuenta } from "../../lib/cuentaCargo";
@@ -213,10 +214,6 @@ export function ProgramacionPagos() {
             <Link to="/finanzas/saldos" className="underline">
               Ver saldos
             </Link>
-            {" · "}
-            <Link to="/finanzas/tesoreria" className="underline">
-              Tesorería: pagos de hoy
-            </Link>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -231,6 +228,10 @@ export function ProgramacionPagos() {
           <label className="flex items-center gap-1 text-xs text-slate-600">
             <input type="checkbox" checked={verCerrados} onChange={(e) => setVerCerrados(e.target.checked)} /> ver pagados y cancelados
           </label>
+          {/* Laura sube comprobantes como Delia (22-dic-2026, Mario): la pantalla de tesorería es la misma para dirección. */}
+          <Link to="/finanzas/tesoreria" className="rounded border border-emerald-600 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-100" title="Pagar, subir comprobantes, una transferencia para varias órdenes o una orden en varias transferencias">
+            Pagar y subir comprobantes (tesorería)
+          </Link>
           <BotonSincronizarOcOv queryKeys={[["pagos-programados"]]} />
           <AltaOcManual />
           <button onClick={imprimir} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100">
@@ -300,6 +301,9 @@ export function ProgramacionPagos() {
           </div>
         </form>
       )}
+      <div id="sin-comprobante" className="scroll-mt-20">
+        <PagosSinComprobante empresaId={filtroEmpresa} />
+      </div>
 
       {error && <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {aviso && <p className="mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{aviso}</p>}
