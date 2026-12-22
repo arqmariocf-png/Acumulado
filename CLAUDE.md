@@ -2142,6 +2142,13 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   Primera corrida: 21 préstamos programados (15 cargos y 20 abonos ligados) y
   150 de 408 movimientos con contraparte. Lo demás (sin RFC ni espejo: "OC 0189
   CSC", "DEPOSITO DE PRESTAMO", "POR DEFINIR") lo elige Laura a mano.
+  **Laura sube comprobantes como Delia (22-dic-2026, Mario: "permite a Laura
+  subir comprobantes también, como la pantalla de Delia")**: dirección ya podía
+  (la edge `pagos-comprobante` acepta admin/corporativo/direccion; Laura llevaba
+  56 subidos) y Tesorería (`/finanzas/tesoreria`) nunca la bloqueó. Programación
+  de pagos ahora trae el botón **"Pagar y subir comprobantes (tesorería)"** y,
+  bajo el formulario, el mismo aviso `PagosSinComprobante` de Delia (`#sin-comprobante`,
+  filtrado por la empresa elegida). Sin cambios de base.
   **Comprobantes (30-sep)**: aviso arriba de Tesorería (también en el
   inicio) con el % de pagos pagados sin comprobante y la lista para subirlos
   (`components/PagosSinComprobante.tsx`, `lib/comprobantesPago.ts`), KPI
