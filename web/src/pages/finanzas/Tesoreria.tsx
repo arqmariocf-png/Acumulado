@@ -15,6 +15,8 @@ import { ConfirmarPagos } from "../../components/ConfirmarPagos";
 import { RegresarPagoError } from "../../components/RegresarPagoError";
 import { visibleEnTesoreria } from "../../lib/regresarPago";
 import { CuentasDeCargo } from "../../components/CuentasDeCargo";
+import { BarraUnaTransferencia, VariasTransferencias } from "../../components/TransferenciasPago";
+import { esTransferible } from "../../lib/transferenciasPago";
 
 interface PagoVista {
   id: string;
@@ -105,6 +107,15 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
     requestAnimationFrame(() => document.getElementById("por-pagar")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const [aviso, setAviso] = useState<string | null>(null);
+  // Pagos marcados para registrarlos como UNA sola transferencia (22-dic-2026).
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const alternarMarcado = (id: string) =>
+    setMarcados((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
   const { data: saldos, refetch: recargarSaldos } = useSaldosDia(hoy);
   // Aquí NO se juzga hasta qué día llega el estado de cuenta (21-nov-2026,
   // Mario: "a Delia le salen pendientes los estados de cuenta cuando no hay
@@ -205,6 +216,21 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
   // venir aunque no sea de hoy (Mario, 29-sep-2026).
   const proximos = (pagos ?? []).filter((p) => p.estatus === "pendiente" && p.fecha_programada > hoy && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
   const pagadosHoy = (pagos ?? []).filter((p) => p.estatus === "pagado" && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
+  const elegidos = (pagos ?? []).filter((p) => marcados.has(p.id) && esTransferible(p));
+  const fila = (p: PagoVista) => (
+    <FilaPago
+      p={p}
+      cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null}
+      cuentas={opcionesCuenta(p.empresa_id)}
+      onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })}
+      hoy={hoy}
+      onMarcar={(pagado) => marcar.mutate({ p, pagado })}
+      onRegresado={regresar}
+      ocupado={marcar.isPending || elegirCuenta.isPending}
+      marcado={marcados.has(p.id)}
+      onAlternar={esTransferible(p) && !compacto ? () => alternarMarcado(p.id) : undefined}
+    />
+  );
   const porEmpresa = (lista: PagoVista[]) => {
     const m = new Map<string, PagoVista[]>();
     for (const p of lista) m.set(p.empresa_nombre, [...(m.get(p.empresa_nombre) ?? []), p]);
@@ -344,9 +370,24 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
             onAsignar={(id, cuentaId) => elegirCuenta.mutate({ id, cuentaId })}
             ocupado={elegirCuenta.isPending}
           />
-          <Seccion id="por-pagar" titulo="Por pagar hoy" grupos={porEmpresa(pendientes)} vacio="No hay pagos pendientes para hoy." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} cuentas={opcionesCuenta(p.empresa_id)} onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending || elegirCuenta.isPending} />} />
-          <Seccion titulo="Pagados hoy" grupos={porEmpresa(pagadosHoy)} vacio="Todavía no se marca ningún pago hoy." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} cuentas={opcionesCuenta(p.empresa_id)} onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending || elegirCuenta.isPending} />} />
-          <Seccion titulo="Programados a pago para después" grupos={porEmpresa(proximos)} vacio="Dirección no ha programado pagos para los próximos días." render={(p) => <FilaPago p={p} cuenta={p.cuenta_id ? cuentaTexto.get(p.cuenta_id) ?? null : null} cuentas={opcionesCuenta(p.empresa_id)} onCuenta={(cuentaId) => elegirCuenta.mutate({ id: p.id, cuentaId })} hoy={hoy} onMarcar={(pagado) => marcar.mutate({ p, pagado })} onRegresado={regresar} ocupado={marcar.isPending || elegirCuenta.isPending} />} />
+          {elegidos.length > 0 && (
+            <BarraUnaTransferencia
+              pagos={elegidos}
+              cuentasDe={opcionesCuenta}
+              nombreEmpresa={(id) => nombreEmpresa.get(id) ?? ""}
+              hoy={hoy}
+              onLimpiar={() => setMarcados(new Set())}
+              onHecho={regresar}
+            />
+          )}
+          {!compacto && (
+            <p className="mb-2 text-xs text-slate-500">
+              ¿Una transferencia cubrió varias órdenes? Márcalas con la casilla y regístralas juntas. ¿Una orden salió en varias transferencias? Usa "Varias transferencias" en su renglón.
+            </p>
+          )}
+          <Seccion id="por-pagar" titulo="Por pagar hoy" grupos={porEmpresa(pendientes)} vacio="No hay pagos pendientes para hoy." render={fila} />
+          <Seccion titulo="Pagados hoy" grupos={porEmpresa(pagadosHoy)} vacio="Todavía no se marca ningún pago hoy." render={fila} />
+          <Seccion titulo="Programados a pago para después" grupos={porEmpresa(proximos)} vacio="Dirección no ha programado pagos para los próximos días." render={fila} />
           <ConfirmarPagos
             metodo="transferencia"
             id="confirmar-transferencias"
@@ -383,12 +424,15 @@ function Seccion({ id, titulo, grupos, vacio, render }: { id?: string; titulo: s
   );
 }
 
-function FilaPago({ p, cuenta, cuentas, onCuenta, hoy, onMarcar, onRegresado, ocupado }: { p: PagoVista; cuenta: string | null; cuentas: { id: string; texto: string }[]; onCuenta: (cuentaId: string | null) => void; hoy: string; onMarcar: (pagado: boolean) => void; onRegresado: (mensaje: string) => void; ocupado: boolean }) {
+function FilaPago({ p, cuenta, cuentas, onCuenta, hoy, onMarcar, onRegresado, ocupado, marcado, onAlternar }: { p: PagoVista; cuenta: string | null; cuentas: { id: string; texto: string }[]; onCuenta: (cuentaId: string | null) => void; hoy: string; onMarcar: (pagado: boolean) => void; onRegresado: (mensaje: string) => void; ocupado: boolean; marcado?: boolean; onAlternar?: () => void }) {
   const vencido = p.estatus === "pendiente" && p.fecha_programada < hoy;
   const forma = formaDePago(p.tipo_pago_backoffice);
   const desglose = desgloseIvaPago(Number(p.monto), p.oc_total, p.oc_iva);
   return (
-    <tr key={p.id} className={`border-t border-slate-100 ${p.estatus === "pagado" ? "text-slate-500" : ""}`}>
+    <tr key={p.id} className={`border-t border-slate-100 ${p.estatus === "pagado" ? "text-slate-500" : ""} ${marcado ? "bg-sky-50" : ""}`}>
+      <td className="w-6 py-2 pl-3 align-top">
+        {onAlternar && <input type="checkbox" checked={!!marcado} onChange={onAlternar} title="Juntar con otras órdenes en una sola transferencia" aria-label={`Juntar el pago a ${p.beneficiario} en una sola transferencia`} />}
+      </td>
       <td className="px-3 py-2 align-top">
         <div className="font-medium text-slate-900">{p.beneficiario}</div>
         {/* RFC del proveedor (20-oct-2026, Mario: "en los pagos muéstrale a Delia el RFC"). */}
@@ -477,6 +521,11 @@ function FilaPago({ p, cuenta, cuentas, onCuenta, hoy, onMarcar, onRegresado, oc
             <button type="button" onClick={() => onMarcar(true)} disabled={ocupado} className="rounded bg-emerald-700 px-2.5 py-1 font-medium text-white disabled:opacity-50">
               Pagado
             </button>
+            {p.metodo !== "efectivo" && (
+              <div className="mt-1">
+                <VariasTransferencias pago={p} cuentas={cuentas} cuentaActual={p.cuenta_id} hoy={hoy} onHecho={onRegresado} />
+              </div>
+            )}
             {/* Regresar con error (5-nov-2026, Delia): llega como transferencia y debía ser efectivo, cuenta equivocada, monto… */}
             <div className="mt-1">
               <RegresarPagoError pagoId={p.id} beneficiario={p.beneficiario} monto={moneda(Number(p.monto))} onHecho={onRegresado} />
