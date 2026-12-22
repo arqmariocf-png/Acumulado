@@ -30,6 +30,8 @@ interface Movimiento {
   fecha_programada: string;
   estatus: "pendiente" | "pagado" | "cancelado";
   tipo: TipoPago;
+  movimiento_cargo_id?: string | null;
+  movimiento_abono_id?: string | null;
 }
 
 const campo = "w-full rounded border border-slate-300 px-2 py-1.5 text-sm";
@@ -57,6 +59,11 @@ export function TraspasosNomina({
   const [tipo, setTipo] = useState<TipoPago>(tipos[0]);
   const [empresa, setEmpresa] = useState(filtroEmpresa);
   const [destino, setDestino] = useState("");
+  // Préstamo entre empresas (22-dic-2026, Mario): prendido de fábrica cuando
+  // sale de una empresa y entra a otra; al pagarse, conciliación clasifica solo
+  // el cargo y el abono como "N/A - PRESTAMO INTERCOMPAÑIA" con su contraparte.
+  const [esPrestamo, setEsPrestamo] = useState(true);
+  const mismaEmpresa = !!destino && destino === empresa;
   const [error, setError] = useState<string | null>(null);
   const nombre = new Map(empresas.map((e) => [e.id, e.nombre]));
   const textoCuenta = (id: string | null) => {
@@ -69,7 +76,7 @@ export function TraspasosNomina({
     queryFn: async () => {
       const { data: filas, error: err } = await supabase
         .from("pagos_programados")
-        .select("id, empresa_id, cuenta_id, destino_empresa_id, destino_cuenta_id, beneficiario, concepto, monto, fecha_programada, estatus, tipo")
+        .select("id, empresa_id, cuenta_id, destino_empresa_id, destino_cuenta_id, beneficiario, concepto, monto, fecha_programada, estatus, tipo, movimiento_cargo_id, movimiento_abono_id")
         .in("tipo", tipos)
         .neq("estatus", "cancelado")
         .gte("fecha_programada", new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10))
@@ -93,6 +100,7 @@ export function TraspasosNomina({
       if (!empresaId) throw new Error("Elige la empresa que paga.");
       if (!(monto > 0)) throw new Error("Escribe el monto.");
       let fila: Record<string, unknown>;
+      let tipoFinal: TipoPago = tipo;
       if (modo === "traspasos") {
         const destinoEmpresa = String(fd.get("destino_empresa_id") ?? "");
         const destinoCuenta = String(fd.get("destino_cuenta_id") ?? "") || null;
@@ -100,13 +108,14 @@ export function TraspasosNomina({
         if (destinoEmpresa === empresaId && (!cuentaId || !destinoCuenta || cuentaId === destinoCuenta)) {
           throw new Error("Para un traspaso dentro de la misma empresa elige la cuenta de salida y una cuenta destino distinta.");
         }
+        tipoFinal = destinoEmpresa !== empresaId && esPrestamo ? "prestamo" : "traspaso";
         const destinoTexto = `${nombre.get(destinoEmpresa) ?? ""}${destinoCuenta ? ` ${textoCuenta(destinoCuenta)}` : ""}`.trim();
         fila = {
           empresa_id: empresaId,
           cuenta_id: cuentaId,
           destino_empresa_id: destinoEmpresa,
           destino_cuenta_id: destinoCuenta,
-          beneficiario: `${tipo === "prestamo" ? "PRÉSTAMO A" : "TRASPASO A"} ${destinoTexto}`.toUpperCase(),
+          beneficiario: `${tipoFinal === "prestamo" ? "PRÉSTAMO A" : "TRASPASO A"} ${destinoTexto}`.toUpperCase(),
           concepto,
         };
       } else {
@@ -120,7 +129,7 @@ export function TraspasosNomina({
       const { data: sesion } = await supabase.auth.getSession();
       const { error: err } = await supabase
         .from("pagos_programados")
-        .insert({ ...fila, tipo, monto, fecha_programada: fecha, metodo: "transferencia", estatus: "pendiente", created_by: sesion.session?.user.id });
+        .insert({ ...fila, tipo: tipoFinal, monto, fecha_programada: fecha, metodo: "transferencia", estatus: "pendiente", created_by: sesion.session?.user.id });
       if (err) throw err;
     },
     onSuccess: invalidar,
@@ -144,6 +153,7 @@ export function TraspasosNomina({
       onSuccess: () => {
         form.reset();
         setDestino("");
+        setEsPrestamo(true);
       },
     });
   }
@@ -152,7 +162,7 @@ export function TraspasosNomina({
   const titulo = modo === "traspasos" ? "Préstamos y traspasos entre empresas o cuentas" : "Nómina fiscal y mano de obra";
   const ayuda =
     modo === "traspasos"
-      ? "Sale de la empresa y cuenta que paga (cargo) y entra a la que recibe (abono) en la hoja de pagos del día."
+      ? "Sale de la empresa y cuenta que paga (cargo) y entra a la que recibe (abono) en la hoja de pagos del día. Un préstamo entre empresas se clasifica solo en conciliación cuando se sube el estado de cuenta."
       : "Sale de la empresa y cuenta que paga; se descuenta en la hoja de pagos del día.";
 
   return (
@@ -160,16 +170,30 @@ export function TraspasosNomina({
       <h2 className="text-sm font-semibold text-slate-800">{titulo}</h2>
       <p className="mb-3 text-xs text-slate-500">{ayuda}</p>
       <form onSubmit={onSubmit} className="grid grid-cols-1 gap-2 sm:grid-cols-4 lg:grid-cols-8">
-        <div>
-          <label className={etiqueta}>Tipo</label>
-          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoPago)} className={campo}>
-            {tipos.map((t) => (
-              <option key={t} value={t}>
-                {ETIQUETA_TIPO_PAGO[t]}
-              </option>
-            ))}
-          </select>
-        </div>
+        {modo === "traspasos" ? (
+          <div>
+            <span className={etiqueta}>Tipo</span>
+            {mismaEmpresa ? (
+              <p className="py-1.5 text-xs text-slate-600">Traspaso entre cuentas de la misma empresa</p>
+            ) : (
+              <label className="flex items-start gap-1.5 py-1 text-xs text-slate-700" title="Al pagarse, el cargo y el abono se clasifican solos como préstamo intercompañía">
+                <input type="checkbox" checked={esPrestamo} onChange={(e) => setEsPrestamo(e.target.checked)} className="mt-0.5" />
+                <span>Préstamo entre empresas (se clasifica solo)</span>
+              </label>
+            )}
+          </div>
+        ) : (
+          <div>
+            <label className={etiqueta}>Tipo</label>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoPago)} className={campo}>
+              {tipos.map((t) => (
+                <option key={t} value={t}>
+                  {ETIQUETA_TIPO_PAGO[t]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <label className={etiqueta}>Empresa que paga</label>
           <select name="empresa_id" value={empresa} onChange={(e) => setEmpresa(e.target.value)} className={campo}>
@@ -258,7 +282,34 @@ export function TraspasosNomina({
             {lista.map((m) => (
               <tr key={m.id} className={`border-t border-slate-100 ${m.estatus === "pagado" ? "text-slate-400" : ""}`}>
                 <td className="whitespace-nowrap py-1.5 pr-2">{fechaCorta(m.fecha_programada)}</td>
-                <td className="pr-2">{ETIQUETA_TIPO_PAGO[m.tipo]}</td>
+                <td className="pr-2">
+                  {modo === "traspasos" && m.destino_empresa_id && m.destino_empresa_id !== m.empresa_id ? (
+                    <>
+                      <label className="flex items-center gap-1 text-xs" title="Préstamo entre empresas: se clasifica solo en conciliación">
+                        <input
+                          type="checkbox"
+                          checked={m.tipo === "prestamo"}
+                          disabled={actualizar.isPending}
+                          onChange={(e) => actualizar.mutate({ id: m.id, cambios: { tipo: e.target.checked ? "prestamo" : "traspaso" } })}
+                        />
+                        Préstamo
+                      </label>
+                      {m.tipo === "prestamo" && m.estatus === "pagado" && (
+                        <div className="text-[11px] text-slate-500">
+                          {m.movimiento_cargo_id && m.movimiento_abono_id
+                            ? "✓ clasificado en el banco"
+                            : m.movimiento_cargo_id || m.movimiento_abono_id
+                              ? "clasificado de un lado"
+                              : "se clasifica al subir el estado de cuenta"}
+                        </div>
+                      )}
+                    </>
+                  ) : modo === "traspasos" && m.destino_empresa_id === m.empresa_id ? (
+                    "Traspaso entre cuentas"
+                  ) : (
+                    ETIQUETA_TIPO_PAGO[m.tipo]
+                  )}
+                </td>
                 <td className="pr-2">
                   {nombre.get(m.empresa_id)}
                   {m.cuenta_id && <div className="text-xs text-slate-500">{textoCuenta(m.cuenta_id)}</div>}

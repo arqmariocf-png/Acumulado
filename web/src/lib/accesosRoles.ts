@@ -64,7 +64,7 @@ export const EDITA: Record<string, Partial<Record<AppRol, string>>> = {
   "/finanzas/tesoreria": { admin: "todo", corporativo: "marca pagado con referencia, captura datos bancarios del proveedor", direccion: "igual que corporativo" },
   "/finanzas/pagos": { admin: "todo", corporativo: "todo", direccion: "programa pagos por OC (contado / crédito / anticipo / efectivo), marca pagado; el saldo por OC se calcula", almacen: "solo lee los pagos ligados a OC (para Por recibir)", responsable: "solo lee los pagos ligados a OC" },
   "/saldos": { admin: "todo", corporativo: "todo", direccion: "solo consulta" },
-  "/prestamos-intercompania": { admin: "todo", corporativo: "todo", direccion: "solo consulta" },
+  "/prestamos-intercompania": { admin: "todo", corporativo: "todo", direccion: "elige la empresa contraparte" },
   "/finanzas/seguro-social-obras": { admin: "ve y captura", corporativo: "captura el seguro social (ve solo el personal asignado)" },
   "/cotizador": { admin: "cotiza en todas las empresas, da de alta clientes, convierte en OV", direccion: "cotiza, da de alta clientes, convierte en OV", corporativo: "cotiza, da de alta clientes, convierte en OV", empresa: "cotiza en su empresa y convierte en OV", almacen: "cotiza y convierte en OV", produccion: "cotiza (Clavicón/Balken); la OV la genera compras o dirección", operativo: "con permiso compras o cotizador: cotiza", administrativo: "con permiso compras o cotizador: cotiza", supervisor: "con permiso compras o cotizador: cotiza", directivo: "con permiso compras o cotizador: cotiza" },
   "/catalogos/empresas": { admin: "alta, edición, código y desactivar", direccion: "alta, edición y desactivar (el código no)" },

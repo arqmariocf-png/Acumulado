@@ -2106,6 +2106,42 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   una; $2,150.32 en $1,000 + $500 con $650.32 pendientes; de más y de dos
   empresas bloqueados). "Confirmar varios pagos con un comprobante" sigue
   abajo para confirmar lo ya pagado.
+  **Préstamos entre empresas para Laura y clasificados solos (22-dic-2026,
+  Mario: "permite a Laura ver los préstamos entre empresas"; "permite que
+  Laura cuando programa el pago se seleccione si es préstamo entre empresas
+  para que se clasifique en automático")** (`20261222100000` y
+  `20261222110000`, aplicadas como `prestamos_contraparte` y
+  `prestamos_desde_pagos`): Laura ya entraba a `/prestamos-intercompania`
+  pero de 398 movimientos "N/A - PRESTAMO INTERCOMPAÑIA" solo 1 tenía
+  `empresa_contraparte_id` (el saldo entre empresas salía vacío) y la
+  contraparte solo se ponía en Reportes especiales con update directo (dirección
+  no lo tiene). Ahora: (1) en Programación de pagos › Préstamos y traspasos la
+  casilla **"Préstamo entre empresas (se clasifica solo)"** (prendida cuando
+  sale de una empresa y entra a otra; misma empresa = "Traspaso entre
+  cuentas"); en la lista se cambia por renglón y dice "✓ clasificado en el
+  banco" / "se clasifica al subir el estado de cuenta". Laura usaba "Préstamo"
+  para pagos de tarjeta dentro de la misma empresa y "Traspaso" para préstamos
+  reales: los traspasos a otra empresa pasaron a 'prestamo'. (2)
+  `fn_prestamos_ligar_pagos_interno(pago|null)` (revocada; trigger
+  `pagos_programados_prestamo_ligar` al pagarse y la corrida de cada hora):
+  para cada pago 'prestamo' pagado entre empresas busca el cargo de la que paga
+  y el abono de la que recibe (mismo monto, −4/+5 días, la cuenta elegida si la
+  hay, primero conceptos con PRESTAMO/DEVOLUCI/TRASPASO/SPEI…, luego el más
+  cercano), los deja "N/A - PRESTAMO INTERCOMPAÑIA" resueltos con la
+  contraparte y los liga en `pagos_programados.movimiento_cargo_id/_abono_id`.
+  Solo toca lo clasificable (`fn_movimiento_clasificable_prestamo`: sin
+  factura, sin resolver, ya préstamo o N/A puesta por regla "Clasificado
+  automáticamente"), nunca F-/FM- ni etiquetas a mano. (3)
+  `fn_prestamos_sugerencias()` / `fn_prestamos_aplicar_sugeridas()` (pg_cron
+  `prestamos-contraparte-horario` minuto 55 y botón "Detectar contrapartes con
+  el banco"): la contraparte por el RFC u otro nombre del grupo en el concepto
+  (`fn_prestamo_patron_empresa`) o por el movimiento espejo en la cuenta de la
+  otra empresa. (4) `fn_movimiento_contraparte(mov, empresa)` (admin,
+  dirección, corporativo en su alcance): selector en la columna Contraparte de
+  la pantalla, que trae además el concepto del banco y "solo sin contraparte".
+  Primera corrida: 21 préstamos programados (15 cargos y 20 abonos ligados) y
+  150 de 408 movimientos con contraparte. Lo demás (sin RFC ni espejo: "OC 0189
+  CSC", "DEPOSITO DE PRESTAMO", "POR DEFINIR") lo elige Laura a mano.
   **Comprobantes (30-sep)**: aviso arriba de Tesorería (también en el
   inicio) con el % de pagos pagados sin comprobante y la lista para subirlos
   (`components/PagosSinComprobante.tsx`, `lib/comprobantesPago.ts`), KPI
