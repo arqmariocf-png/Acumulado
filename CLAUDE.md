@@ -2078,6 +2078,34 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   refrescan solos cada minuto y al volver a la pestaña, y la hoja trae "↻
   Actualizar". Los saldos solo se mueven cuando Delia sube el estado de cuenta
   (al 21-dic casi todas las cuentas estaban al 17).
+  **Una transferencia para varias órdenes y una orden en varias
+  transferencias (22-dic-2026, Mario: "permite que se registre con una sola
+  transferencia varias órdenes de pago… o una orden de pago con varias
+  transferencias; ambas opciones")** (`20261222090000`, aplicada como
+  `pagos_transferencias`): en Tesorería cada pago pendiente por transferencia
+  trae casilla; con dos o más marcados sale la barra **"Una sola
+  transferencia"** (`BarraUnaTransferencia`: cuenta de cargo —la común o la
+  única de la empresa—, referencia, fecha, un comprobante para todas; avisa si
+  son de beneficiarios distintos) → `fn_pagos_una_transferencia(pagos[],
+  cuenta, referencia, fecha)` (definer; admin/dirección/corporativo en su
+  alcance; 2-100 pagos de la MISMA empresa, pendientes, no efectivo ni
+  regresados; cuenta activa de esa empresa; fecha no futura): todos pagados
+  con la misma cuenta/referencia/fecha y nota "[dd/mm: una sola transferencia
+  de $X desde BBVA 5859 (ref …) cubre N órdenes: folios]"; el comprobante se
+  sube con la edge `pagos-comprobante` (`pagoIds`). Y en cada renglón
+  **"Varias transferencias"** (`VariasTransferencias`, modal: monto, cuenta,
+  referencia y fecha por transferencia, "+ Otra", suma contra el monto) →
+  `fn_pago_varias_transferencias(pago, partes jsonb)` (1-20 partes; no
+  efectivo, regresados ni deuda financiera; no más del monto; una sola por el
+  total = usar "Pagado"): cada transferencia queda como su propio renglón
+  pagado de `pagos_programados` (misma OC, concepto, tipo; sin resto, el
+  original es la primera y conserva su comprobante) y lo que no se cubra se
+  queda pendiente en el renglón original con el monto que falta. El saldo de la
+  OC sale solo de los pagos pagados. Reglas en `lib/transferenciasPago.ts`
+  (con pruebas). Probado como Delia en rollback (CSC: 2 órdenes $2,339.01 en
+  una; $2,150.32 en $1,000 + $500 con $650.32 pendientes; de más y de dos
+  empresas bloqueados). "Confirmar varios pagos con un comprobante" sigue
+  abajo para confirmar lo ya pagado.
   **Comprobantes (30-sep)**: aviso arriba de Tesorería (también en el
   inicio) con el % de pagos pagados sin comprobante y la lista para subirlos
   (`components/PagosSinComprobante.tsx`, `lib/comprobantesPago.ts`), KPI
