@@ -232,7 +232,7 @@ export function HistorialPagos() {
                       <td className="px-3 py-1.5 text-right tabular-nums">{moneda(Number(p.monto))}</td>
                       <td className="px-3 py-1.5 text-xs">{p.confirmado_en ? <span className="text-emerald-700">confirmado</span> : null}</td>
                       <td className="px-3 py-1.5 text-right">
-                        <ComprobantePago pagoId={p.id} nombre={p.comprobante_path ? p.comprobante_nombre ?? "comprobante" : null} compacto />
+                        <ComprobantePago pagoId={p.id} nombre={p.comprobante_path ? p.comprobante_nombre ?? "comprobante" : null} compacto estatus="pagado" />
                       </td>
                     </tr>
                   ))}

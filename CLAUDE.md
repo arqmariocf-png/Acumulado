@@ -2149,6 +2149,17 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   de pagos ahora trae el botón **"Pagar y subir comprobantes (tesorería)"** y,
   bajo el formulario, el mismo aviso `PagosSinComprobante` de Delia (`#sin-comprobante`,
   filtrado por la empresa elegida). Sin cambios de base.
+  **Regresar a pendiente un pago marcado por error (22-dic-2026, Mario: "quitar
+  el comprobante a la 1445 y dejarla como pendiente de pago; dale la habilidad
+  a Lau de poderlas eliminar en caso de equivocarse")** (`20261222120000`,
+  aplicada como `pago_regresar_pendiente`): `fn_pago_regresar_pendiente(pago,
+  motivo)` (definer; admin/dirección/corporativo en su alcance; solo pagados):
+  estatus pendiente, sin `pagado_en`, sin comprobante ni confirmación (el
+  archivo se queda en Storage) y nota con el motivo; un pago de deuda financiera
+  lo sigue bloqueando su trigger. En `ComprobantePago` (prop `estatus`), junto a
+  "quitar", sale **"no se pagó: regresar a pendiente"** en Tesorería,
+  Programación de pagos y Base de OC y pagos. Aplicada a la IA-OC-1445 (AEP,
+  Gabriel Flores, $5,400.03): Laura le había subido el comprobante de la OC 0883.
   **Comprobantes (30-sep)**: aviso arriba de Tesorería (también en el
   inicio) con el % de pagos pagados sin comprobante y la lista para subirlos
   (`components/PagosSinComprobante.tsx`, `lib/comprobantesPago.ts`), KPI

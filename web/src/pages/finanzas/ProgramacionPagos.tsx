@@ -446,7 +446,7 @@ export function ProgramacionPagos() {
                       {p.estatus === "pendiente" && estaDevuelto(p) && <div className="mt-0.5 text-xs font-medium text-amber-800">{textoDevolucion(p)}</div>}
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                         {p.orden_compra_id && <BotonVerOc ocId={p.orden_compra_id} etiqueta={`ver OC ${p.id_orden ?? ""}`} className="text-slate-600 underline" />}
-                        <ComprobantePago pagoId={p.id} nombre={p.comprobante_nombre} compacto />
+                        <ComprobantePago pagoId={p.id} nombre={p.comprobante_nombre} compacto estatus={p.estatus} />
                       </div>
                     </td>
                     <td className="px-3 py-2 text-right font-medium tabular-nums">{moneda(Number(p.monto))}</td>
