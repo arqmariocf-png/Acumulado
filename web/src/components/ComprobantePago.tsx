@@ -12,7 +12,7 @@ import { prepararArchivo } from "../lib/comprimirArchivo";
  * subido al pago equivocado con fn_pago_quitar_comprobante: también quita la
  * confirmación y, si la OC es en efectivo, el pago pasa a Efectivo por
  * confirmar. */
-export function ComprobantePago({ pagoId, nombre, compacto = false }: { pagoId: string; nombre: string | null; compacto?: boolean }) {
+export function ComprobantePago({ pagoId, nombre, compacto = false, estatus }: { pagoId: string; nombre: string | null; compacto?: boolean; estatus?: string | null }) {
   const { perfil, soloConsulta } = useAuth();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,6 +40,28 @@ export function ComprobantePago({ pagoId, nombre, compacto = false }: { pagoId: 
         throw new Error((await errorDeFuncion(respuesta, json)).message);
       }
       for (const k of [["tesoreria"], ["pagos-programados"]]) queryClient.invalidateQueries({ queryKey: k });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Marcado como pagado por error (22-dic-2026, Mario con Laura): quita el
+  // comprobante y regresa el pago a pendiente con fn_pago_regresar_pendiente.
+  async function regresarPendiente() {
+    const motivo = window.prompt("¿Por qué se regresa este pago a pendiente? (por ejemplo: se marcó pagado por error, el comprobante era de otra orden)");
+    if (motivo == null) return;
+    if (!motivo.trim()) {
+      setError("Escribe por qué se regresa a pendiente.");
+      return;
+    }
+    setError(null);
+    setOcupado(true);
+    try {
+      const { error: err } = await supabase.rpc("fn_pago_regresar_pendiente", { p_pago: pagoId, p_motivo: motivo.trim() });
+      if (err) throw err;
+      for (const k of [["tesoreria"], ["pagos-programados"], ["oc-pagos"], ["efectivo-por-confirmar"], ["historial-pagos"]]) queryClient.invalidateQueries({ queryKey: k });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -88,6 +110,11 @@ export function ComprobantePago({ pagoId, nombre, compacto = false }: { pagoId: 
           {nombre && (
             <button type="button" onClick={quitar} disabled={ocupado} className="text-red-700 underline disabled:opacity-50" title="Si se subió al pago equivocado">
               quitar
+            </button>
+          )}
+          {estatus === "pagado" && (
+            <button type="button" onClick={regresarPendiente} disabled={ocupado} className="text-red-700 underline disabled:opacity-50" title="Se marcó pagado por error: quita el comprobante y lo regresa a pendiente de pago">
+              no se pagó: regresar a pendiente
             </button>
           )}
           <input ref={inputRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => e.target.files?.[0] && subir(e.target.files[0])} />

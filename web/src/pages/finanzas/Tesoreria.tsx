@@ -468,7 +468,7 @@ function FilaPago({ p, cuenta, cuentas, onCuenta, hoy, onMarcar, onRegresado, oc
           <DatosBancariosProveedor datos={{ clave: p.clave, nombre: p.beneficiario, beneficiario_bancario: p.beneficiario_bancario, banco_proveedor: p.banco_proveedor, clabe: p.clabe, cuenta_proveedor: p.cuenta_proveedor, rfc_proveedor: p.rfc_proveedor, correo_proveedor: p.correo_proveedor }} compacto />
         </div>
         <div className="mt-0.5">
-          <ComprobantePago pagoId={p.id} nombre={p.comprobante_nombre} compacto />
+          <ComprobantePago pagoId={p.id} nombre={p.comprobante_nombre} compacto estatus={p.estatus} />
         </div>
       </td>
       <td className="whitespace-nowrap px-3 py-2 align-top text-xs text-slate-500">
