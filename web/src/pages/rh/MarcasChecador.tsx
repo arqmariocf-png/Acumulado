@@ -406,6 +406,7 @@ function ReporteHorizontal({ marcas, dias, cargando }: { marcas: MarcaChecador[]
               <th className="px-3 py-2">Entrada</th>
               <th className="px-3 py-2">Salida a comer</th>
               <th className="px-3 py-2">Regreso de comer</th>
+              <th className="px-3 py-2">Salió y volvió a entrar</th>
               <th className="px-3 py-2">Salida</th>
               <th className="px-3 py-2 text-right">Horas activas</th>
             </tr>
@@ -434,6 +435,9 @@ function ReporteHorizontal({ marcas, dias, cargando }: { marcas: MarcaChecador[]
                   {celda(f.entrada)}
                   {celda(f.comida_inicio, f.enTurno)}
                   {celda(f.comida_fin, f.enTurno)}
+                  <td className="whitespace-nowrap px-3 py-1.5 tabular-nums text-slate-700" title={f.reingresos.length ? "Marcó salida y volvió a marcar entrada; el rato fuera no cuenta en las horas" : ""}>
+                    {f.reingresos.length ? f.reingresos.map((r, i) => <div key={i}>{horaLocal(r.salida)} → {horaLocal(r.entrada)}</div>) : <span className="text-slate-300">—</span>}
+                  </td>
                   {celda(f.salida, f.enTurno, f.automatica)}
                   <td className="whitespace-nowrap px-3 py-1.5 text-right font-semibold tabular-nums" title={f.faltan.length ? `Falta: ${f.faltan.join(", ")}` : ""}>
                     {f.minutos != null ? formatoHoras(f.minutos) : f.enTurno ? <span className="text-xs font-normal text-sky-700">en turno</span> : <span className="text-xs font-normal text-amber-700">falta {f.faltan.includes("entrada") ? "entrada" : "salida"}</span>}
@@ -443,7 +447,7 @@ function ReporteHorizontal({ marcas, dias, cargando }: { marcas: MarcaChecador[]
             })}
             {!cargando && filas.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-6 text-center text-slate-400">
+                <td colSpan={8} className="px-3 py-6 text-center text-slate-400">
                   Sin marcas en este periodo.
                 </td>
               </tr>

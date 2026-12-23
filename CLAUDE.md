@@ -1173,6 +1173,21 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   días pasados (135 jornadas sin salida en los 30 días previos): empieza con
   el 3-nov. Probado en rollback con el 30-oct: 9 cierres; la salida real
   posterior anula la automática.
+  **Segundo ingreso del día (23-dic-2026, Eréndira: "no se ve en su reporte
+  el segundo ingreso a trabajar")**: quien marca salida y vuelve a marcar
+  entrada el mismo día (Eric Ramírez casi diario: 09:36 → 15:38, 16:41 →
+  18:27; también Israel Rangel, Óscar Rodríguez, Brian, Miguel Ángel Pérez)
+  salía solo con la primera entrada y la última salida, y el rato fuera
+  contaba como trabajado. Ahora el reporte "Por trabajador" de las marcas
+  (`armarReporteChecador`: tramos entrada→salida, `FilaChecador.reingresos`,
+  `textoReingresos`, con pruebas; una salida y entrada a menos de 2 min es
+  doble clic) y Tiempos y checador (`fn_reporte_rh_tiempos`: `detalle.
+  reingresos` "15:38 → 16:41" y `fuera_min` restado de las horas si quedó
+  antes de la última salida; `20261223090000`, aplicada como
+  `checador_reingresos` y `_2_despues_de_entrar`) traen la columna **"Salió y
+  volvió a entrar"** en pantalla, impresión y Excel. Si volvió a entrar y no
+  marcó salida, cuenta lo cerrado y avisa "salida después de volver a entrar
+  a las hh:mm".
   **Cada día empieza en "fuera" (19-oct-2026, Mario: "Lau no puede marcar
   entrada")**: la secuencia entrada → salida se validaba contra la última
   marca de TODA la historia; Laura tenía una entrada del 28-sep sin salida y

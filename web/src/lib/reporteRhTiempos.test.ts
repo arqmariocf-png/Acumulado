@@ -115,7 +115,7 @@ test("resumen, CSV y HTML", () => {
   assert.match(conExtra, /Beto,.*,rojo,0\.00,0\.00$/m);
   assert.deepEqual(detalleDe(d, "p1").map((x) => x.fecha), ["2026-10-01", "2026-10-02"]);
   const det = csvDetalle(d);
-  assert.match(det, /Ana,2026-10-01,jue,08:40,,,,,,40,0,0/);
+  assert.match(det, /Ana,2026-10-01,jue,08:40,,,,,,,40,0,0/);
   const html = htmlReporteTiempos(d, "Grupo Loma", "Eréndira", true);
   assert.match(html, /<title>Tiempos y checador · Grupo Loma<\/title>/);
   assert.match(html, /Beto/);
