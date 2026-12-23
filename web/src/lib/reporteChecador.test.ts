@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armarReporteChecador, csvReporteChecador, formatoHoras, htmlReporteChecador, totalesPorPersona, type MarcaReporte, estadoChecador } from "./reporteChecador.ts";
+import { armarReporteChecador, textoReingresos, csvReporteChecador, formatoHoras, htmlReporteChecador, totalesPorPersona, type MarcaReporte, estadoChecador } from "./reporteChecador.ts";
 
 // 9-oct-2026 en México = UTC-6.
 const m = (profile_id: string, nombre: string, tipo: MarcaReporte["tipo"], horaMx: string, fecha = "2026-10-09", anulada = false, automatica = false): MarcaReporte => ({
@@ -95,4 +95,29 @@ test("estado del checador: cada día empieza fuera aunque haya quedado una entra
   // Entrada de las 7 a. m. MX del día 18 sin salida: más de 16 h, día nuevo.
   assert.equal(estadoChecador({ tipo: "entrada", created_at: "2026-10-18T13:00:00Z" }, ahora).estado, "fuera");
   assert.equal(estadoChecador({ tipo: "salida", created_at: "2026-10-19T15:00:00Z" }, ahora).estado, "fuera");
+});
+
+test("salió y volvió a entrar: se ve el segundo ingreso y el rato fuera no cuenta", () => {
+  // Eric, 22-dic-2026: entrada 09:36, salida 15:38, entrada 16:41, salida 18:27.
+  const filas = armarReporteChecador([
+    m("e", "Eric", "entrada", "09:36"),
+    m("e", "Eric", "salida", "15:38"),
+    m("e", "Eric", "entrada", "16:41"),
+    m("e", "Eric", "salida", "18:27"),
+  ], new Date("2026-10-10T12:00:00-06:00"));
+  const f = filas[0];
+  assert.equal(f.reingresos.length, 1);
+  assert.equal(textoReingresos(f), "15:38 → 16:41");
+  assert.equal(f.minutos, 362 + 106);
+  assert.deepEqual(f.faltan, []);
+  assert.ok(csvReporteChecador(filas).includes("15:38 → 16:41"));
+  assert.ok(htmlReporteChecador(filas, "p").includes("Salió y volvió a entrar"));
+  // Doble clic (sale y entra en el mismo minuto) no es un segundo ingreso.
+  const doble = armarReporteChecador([m("j", "Juan", "entrada", "08:29"), m("j", "Juan", "salida", "08:29"), m("j", "Juan", "entrada", "08:29"), m("j", "Juan", "salida", "12:59")]);
+  assert.equal(doble[0].reingresos.length, 0);
+  assert.equal(doble[0].minutos, 270);
+  // Volvió a entrar y no marcó salida: cuenta lo cerrado y avisa.
+  const abierto = armarReporteChecador([m("o", "Óscar", "entrada", "08:00"), m("o", "Óscar", "salida", "17:00"), m("o", "Óscar", "entrada", "20:53")], new Date("2026-10-10T12:00:00-06:00"));
+  assert.equal(abierto[0].minutos, 540);
+  assert.ok(abierto[0].faltan.some((x) => x.includes("20:53")));
 });

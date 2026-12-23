@@ -32,6 +32,9 @@ export interface FilaChecador {
   faltan: string[];
   /** Hoy, con entrada y sin salida: sigue trabajando (no es falta). */
   enTurno: boolean;
+  /** Salió y volvió a entrar el mismo día (Eréndira, 23-dic-2026: "no se ve
+   * el segundo ingreso a trabajar"): cada salida intermedia con su regreso. */
+  reingresos: { salida: string; entrada: string }[];
 }
 
 export const ZONA = "America/Mexico_City";
@@ -56,20 +59,24 @@ const min = (a: string, b: string) => (a < b ? a : b);
 const max = (a: string, b: string) => (a > b ? a : b);
 
 /** Arma una fila por persona y día. Entrada = la primera del día; salida =
- * la última; comida = la primera salida a comer y el último regreso.
- * Ordenado por nombre y luego fecha (más reciente primero). */
+ * la última; comida = la primera salida a comer y el último regreso. Si
+ * marcó salida y volvió a marcar entrada el mismo día, ese regreso queda en
+ * `reingresos` y las horas son la suma de cada tramo trabajado (el rato
+ * fuera no cuenta). Ordenado por nombre y luego fecha (más reciente primero). */
 export function armarReporteChecador(marcas: MarcaReporte[], ahora: Date = new Date()): FilaChecador[] {
   const hoy = fechaLocal(ahora.toISOString());
-  const grupos = new Map<string, FilaChecador>();
+  const grupos = new Map<string, { fila: FilaChecador; marcas: MarcaReporte[] }>();
   for (const m of marcas) {
     if (m.anulada) continue;
     const fecha = fechaLocal(m.created_at);
     const llave = `${m.profile_id}|${fecha}`;
-    let f = grupos.get(llave);
-    if (!f) {
-      f = { profile_id: m.profile_id, nombre: m.nombre, fecha, entrada: null, comida_inicio: null, comida_fin: null, salida: null, automatica: false, minutos: null, faltan: [], enTurno: false };
-      grupos.set(llave, f);
+    let g = grupos.get(llave);
+    if (!g) {
+      g = { fila: { profile_id: m.profile_id, nombre: m.nombre, fecha, entrada: null, comida_inicio: null, comida_fin: null, salida: null, automatica: false, minutos: null, faltan: [], enTurno: false, reingresos: [] }, marcas: [] };
+      grupos.set(llave, g);
     }
+    g.marcas.push(m);
+    const f = g.fila;
     const t = m.created_at;
     if (m.tipo === "entrada") f.entrada = f.entrada ? min(f.entrada, t) : t;
     else if (m.tipo === "salida") {
@@ -81,19 +88,52 @@ export function armarReporteChecador(marcas: MarcaReporte[], ahora: Date = new D
       f.comida_fin = f.comida_fin ? max(f.comida_fin, t) : t;
     }
   }
-  for (const f of grupos.values()) {
+  for (const { fila: f, marcas: ms } of grupos.values()) {
+    // Tramos trabajados: cada entrada abre uno (si no hay otro abierto) y
+    // cada salida lo cierra; una salida repetida alarga el último tramo y un
+    // regreso de menos de 2 minutos se toma como el mismo tramo (doble clic).
+    const orden = [...ms].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const tramos: { entrada: string; salida: string | null }[] = [];
+    let pausaMs = 0;
+    let comidaAbierta: string | null = null;
+    for (const m of orden) {
+      const t = m.created_at;
+      const ultimo = tramos[tramos.length - 1];
+      if (m.tipo === "entrada") {
+        if (ultimo && !ultimo.salida) continue;
+        if (ultimo && ultimo.salida && Date.parse(t) - Date.parse(ultimo.salida) < 2 * 60000) ultimo.salida = null;
+        else tramos.push({ entrada: t, salida: null });
+      } else if (m.tipo === "salida") {
+        if (ultimo) ultimo.salida = ultimo.salida ? max(ultimo.salida, t) : t;
+      } else if (m.tipo === "comida_inicio") {
+        if (!comidaAbierta) comidaAbierta = t;
+      } else if (m.tipo === "comida_fin") {
+        if (comidaAbierta && t > comidaAbierta) pausaMs += Date.parse(t) - Date.parse(comidaAbierta);
+        comidaAbierta = null;
+      }
+    }
+    for (let i = 1; i < tramos.length; i++) if (tramos[i - 1].salida) f.reingresos.push({ salida: tramos[i - 1].salida!, entrada: tramos[i].entrada });
+    const abierto = tramos.length > 0 && !tramos[tramos.length - 1].salida;
     if (!f.entrada) f.faltan.push("entrada");
-    if (!f.comida_inicio) f.faltan.push("salida a comer");
-    if (!f.comida_fin) f.faltan.push("regreso de comer");
+    if (f.reingresos.length === 0) {
+      if (!f.comida_inicio) f.faltan.push("salida a comer");
+      if (!f.comida_fin) f.faltan.push("regreso de comer");
+    }
     if (!f.salida) f.faltan.push("salida");
-    f.enTurno = f.fecha === hoy && !!f.entrada && !f.salida;
-    if (f.entrada && f.salida && f.salida > f.entrada) {
-      let ms = Date.parse(f.salida) - Date.parse(f.entrada);
-      if (f.comida_inicio && f.comida_fin && f.comida_fin > f.comida_inicio) ms -= Date.parse(f.comida_fin) - Date.parse(f.comida_inicio);
+    else if (abierto) f.faltan.push(`salida después de volver a entrar a las ${horaLocal(tramos[tramos.length - 1].entrada)}`);
+    f.enTurno = f.fecha === hoy && abierto;
+    const cerrados = tramos.filter((x) => x.salida && x.salida > x.entrada);
+    if (cerrados.length > 0) {
+      const ms = cerrados.reduce((s, x) => s + Date.parse(x.salida!) - Date.parse(x.entrada), 0) - pausaMs;
       f.minutos = Math.max(0, Math.round(ms / 60000));
     }
   }
-  return [...grupos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || b.fecha.localeCompare(a.fecha));
+  return [...grupos.values()].map((g) => g.fila).sort((a, b) => a.nombre.localeCompare(b.nombre, "es") || b.fecha.localeCompare(a.fecha));
+}
+
+/** "15:38 → 16:41" por cada vez que salió y volvió a entrar. */
+export function textoReingresos(f: FilaChecador): string {
+  return f.reingresos.map((r) => `${horaLocal(r.salida)} → ${horaLocal(r.entrada)}`).join(", ");
 }
 
 /** Total de minutos activos por persona en el periodo. */
@@ -118,8 +158,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** CSV para Excel (separado por comas, con BOM para acentos). */
 export function csvReporteChecador(filas: FilaChecador[]): string {
-  const enc = ["Trabajador", "Fecha", "Entrada", "Salida a comer", "Regreso de comer", "Salida", "Horas activas", "Falta", "Cierre automático"];
-  const lineas = filas.map((f) => [f.nombre, f.fecha, horaLocal(f.entrada), horaLocal(f.comida_inicio), horaLocal(f.comida_fin), horaLocal(f.salida), f.minutos != null ? (f.minutos / 60).toFixed(2) : "", f.faltan.join(" / "), f.automatica ? "sí" : ""]);
+  const enc = ["Trabajador", "Fecha", "Entrada", "Salida a comer", "Regreso de comer", "Salió y volvió a entrar", "Salida", "Horas activas", "Falta", "Cierre automático"];
+  const lineas = filas.map((f) => [f.nombre, f.fecha, horaLocal(f.entrada), horaLocal(f.comida_inicio), horaLocal(f.comida_fin), textoReingresos(f), horaLocal(f.salida), f.minutos != null ? (f.minutos / 60).toFixed(2) : "", f.faltan.join(" / "), f.automatica ? "sí" : ""]);
   return "﻿" + [enc, ...lineas].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
 }
 
@@ -132,17 +172,17 @@ export function htmlReporteChecador(filas: FilaChecador[], periodo: string): str
     .map((fs) => {
       const t = totales.get(fs[0].profile_id)!;
       const renglones = fs
-        .map((f) => `<tr><td>${esc(fechaTexto(f.fecha))}</td><td>${horaLocal(f.entrada)}</td><td>${horaLocal(f.comida_inicio)}</td><td>${horaLocal(f.comida_fin)}</td><td>${horaLocal(f.salida)}${f.automatica ? " (auto)" : ""}</td><td class="n">${f.enTurno ? "en turno" : formatoHoras(f.minutos)}</td><td class="f">${f.enTurno ? "" : esc(f.faltan.join(", "))}</td></tr>`)
+        .map((f) => `<tr><td>${esc(fechaTexto(f.fecha))}</td><td>${horaLocal(f.entrada)}</td><td>${horaLocal(f.comida_inicio)}</td><td>${horaLocal(f.comida_fin)}</td><td>${esc(textoReingresos(f))}</td><td>${horaLocal(f.salida)}${f.automatica ? " (auto)" : ""}</td><td class="n">${f.enTurno ? "en turno" : formatoHoras(f.minutos)}</td><td class="f">${f.enTurno ? "" : esc(f.faltan.join(", "))}</td></tr>`)
         .join("");
-      return `<tbody><tr class="p"><td colspan="7">${esc(fs[0].nombre)}</td></tr>${renglones}<tr class="t"><td colspan="5">Total ${t.dias} día(s)${t.incompletos ? ` · ${t.incompletos} sin cerrar` : ""}</td><td class="n">${formatoHoras(t.minutos)}</td><td></td></tr></tbody>`;
+      return `<tbody><tr class="p"><td colspan="8">${esc(fs[0].nombre)}</td></tr>${renglones}<tr class="t"><td colspan="6">Total ${t.dias} día(s)${t.incompletos ? ` · ${t.incompletos} sin cerrar` : ""}</td><td class="n">${formatoHoras(t.minutos)}</td><td></td></tr></tbody>`;
     })
     .join("");
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte del checador</title><style>
 @page{size:letter landscape;margin:12mm}body{font-family:system-ui,sans-serif;font-size:11px;color:#0f172a}h1{font-size:16px;margin:0 0 4px}p{margin:0 0 10px;color:#475569}
 table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e2e8f0;padding:4px 6px;text-align:left}th{background:#0f172a;color:#fff;font-size:10px;text-transform:uppercase}
 .p td{background:#f1f5f9;font-weight:600}.t td{font-weight:600;border-bottom:2px solid #94a3b8}.n{text-align:right;white-space:nowrap}.f{color:#b45309;font-size:10px}
-</style></head><body><h1>Reporte del checador</h1><p>${esc(periodo)} · horas activas = salida − entrada − tiempo de comida · (auto) = cierre automático de las 23:59 con la jornada regular</p>
-<table><thead><tr><th>Fecha</th><th>Entrada</th><th>Salida a comer</th><th>Regreso de comer</th><th>Salida</th><th class="n">Horas activas</th><th>Falta</th></tr></thead>${bloques}</table></body></html>`;
+</style></head><body><h1>Reporte del checador</h1><p>${esc(periodo)} · horas activas = cada tramo de entrada a salida − tiempo de comida (si salió y volvió a entrar, el rato fuera no cuenta) · (auto) = cierre automático de las 23:59 con la jornada regular</p>
+<table><thead><tr><th>Fecha</th><th>Entrada</th><th>Salida a comer</th><th>Regreso de comer</th><th>Salió y volvió a entrar</th><th>Salida</th><th class="n">Horas activas</th><th>Falta</th></tr></thead>${bloques}</table></body></html>`;
 }
 
 /** Estado del checador con la última marca (19-oct-2026, Laura y 6 más

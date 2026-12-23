@@ -249,6 +249,7 @@ export function ReporteTiempos() {
                                     <th className="pr-3">Entrada</th>
                                     <th className="pr-3">Salida a comer</th>
                                     <th className="pr-3">Regreso</th>
+                                    <th className="pr-3">Salió y volvió a entrar</th>
                                     <th className="pr-3">Salida</th>
                                     <th className="pr-3 text-right">Horas</th>
                                     <th className="pr-3 text-right">Comida</th>
@@ -264,6 +265,7 @@ export function ReporteTiempos() {
                                       <td className={`pr-3 tabular-nums ${x.retardo_min > 0 ? "text-amber-700" : ""}`}>{x.entrada ?? "—"}</td>
                                       <td className="pr-3 tabular-nums">{x.comida_inicio ?? "—"}</td>
                                       <td className="pr-3 tabular-nums">{x.comida_fin ?? "—"}</td>
+                                      <td className="pr-3 tabular-nums" title={x.fuera_min ? `${x.fuera_min} min fuera, no cuentan en las horas` : ""}>{x.reingresos ?? <span className="text-slate-300">—</span>}</td>
                                       <td className="pr-3 tabular-nums">{x.salida ?? <span className="text-red-700">sin salida</span>}</td>
                                       <td className="pr-3 text-right tabular-nums">{x.minutos == null ? "—" : horas(x.minutos)}</td>
                                       <td className="pr-3 text-right tabular-nums">{x.comida_min == null ? "—" : `${x.comida_min} m`}</td>

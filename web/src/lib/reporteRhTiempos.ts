@@ -45,6 +45,10 @@ export interface DiaTiempos {
   salida: string | null;
   minutos: number | null;
   comida_min: number | null;
+  /** Salió y volvió a entrar ese día: "15:38 → 16:41" (23-dic-2026). */
+  reingresos?: string | null;
+  /** Minutos fuera entre esa salida y el regreso (ya restados de las horas). */
+  fuera_min?: number | null;
   retardo_min: number;
   manuales: number;
   offline: number;
@@ -235,8 +239,8 @@ export function csvDetalle(d: ReporteTiempos): string {
   const nombre = new Map(d.personas.map((p) => [p.profile_id, p.nombre]));
   const filas = [...d.detalle]
     .sort((a, b) => (nombre.get(a.profile_id) ?? "").localeCompare(nombre.get(b.profile_id) ?? "", "es") || a.fecha.localeCompare(b.fecha))
-    .map((x) => [nombre.get(x.profile_id) ?? x.profile_id, x.fecha, diaSemana(x.fecha), x.entrada, x.comida_inicio, x.comida_fin, x.salida, x.minutos == null ? "" : (x.minutos / 60).toFixed(2), x.comida_min, x.retardo_min, x.manuales, x.anuladas]);
-  return [["Nombre", "Fecha", "Día", "Entrada", "Salida a comer", "Regreso", "Salida", "Horas activas", "Comida (min)", "Retardo (min)", "Manuales", "Anuladas"], ...filas].map((f) => f.map(csvCelda).join(",")).join("\n");
+    .map((x) => [nombre.get(x.profile_id) ?? x.profile_id, x.fecha, diaSemana(x.fecha), x.entrada, x.comida_inicio, x.comida_fin, x.reingresos ?? "", x.salida, x.minutos == null ? "" : (x.minutos / 60).toFixed(2), x.comida_min, x.retardo_min, x.manuales, x.anuladas]);
+  return [["Nombre", "Fecha", "Día", "Entrada", "Salida a comer", "Regreso", "Salió y volvió a entrar", "Salida", "Horas activas", "Comida (min)", "Retardo (min)", "Manuales", "Anuladas"], ...filas].map((f) => f.map(csvCelda).join(",")).join("\n");
 }
 
 function esc(t: string | number | null | undefined): string {
@@ -264,8 +268,8 @@ export function htmlReporteTiempos(d: ReporteTiempos, organizacion: string, gene
         .filter((p) => p.dias_con_entrada > 0)
         .map((p) => {
           const dias = detalleDe(d, p.profile_id);
-          return `<section class="persona"><h3>${esc(p.nombre)} <span class="sub">${esc(p.puesto)} · jornada ${esc(p.hora_entrada)} · ${p.dias_con_entrada} días</span></h3><table><thead><tr><th>Fecha</th><th>Entrada</th><th>Comer</th><th>Regreso</th><th>Salida</th><th class="r">Horas</th><th class="r">Retardo</th></tr></thead><tbody>${dias
-            .map((x) => `<tr><td>${ddmm(x.fecha)} ${diaSemana(x.fecha)}</td><td>${esc(x.entrada ?? "—")}</td><td>${esc(x.comida_inicio ?? "—")}</td><td>${esc(x.comida_fin ?? "—")}</td><td>${x.salida ? esc(x.salida) : '<span class="neg">sin salida</span>'}</td><td class="r">${x.minutos == null ? "—" : horas(x.minutos)}</td><td class="r">${x.retardo_min > 0 ? `${x.retardo_min} m` : ""}</td></tr>`)
+          return `<section class="persona"><h3>${esc(p.nombre)} <span class="sub">${esc(p.puesto)} · jornada ${esc(p.hora_entrada)} · ${p.dias_con_entrada} días</span></h3><table><thead><tr><th>Fecha</th><th>Entrada</th><th>Comer</th><th>Regreso</th><th>Salió y volvió</th><th>Salida</th><th class="r">Horas</th><th class="r">Retardo</th></tr></thead><tbody>${dias
+            .map((x) => `<tr><td>${ddmm(x.fecha)} ${diaSemana(x.fecha)}</td><td>${esc(x.entrada ?? "—")}</td><td>${esc(x.comida_inicio ?? "—")}</td><td>${esc(x.comida_fin ?? "—")}</td><td>${esc(x.reingresos ?? "")}</td><td>${x.salida ? esc(x.salida) : '<span class="neg">sin salida</span>'}</td><td class="r">${x.minutos == null ? "—" : horas(x.minutos)}</td><td class="r">${x.retardo_min > 0 ? `${x.retardo_min} m` : ""}</td></tr>`)
             .join("")}</tbody></table></section>`;
         })
         .join("");
