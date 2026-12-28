@@ -869,6 +869,16 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   "BBVA Mantenimiento · Actividades" (CSC); se cierra sola al subir el
   concentrado (`actividades_recurrentes.cierre_evento = 'bbva_concentrado'`,
   trigger en `bbva_mantenimiento_snapshots`; `20261008090000`).
+- **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir
+  solo las actividades recurrentes. En "RH · Actividades" (por SQL, creadas por
+  Mario): **Revisión de personal en obra** lunes y viernes a Raúl Molina, Maria
+  Andrea Torres y Paola Ramírez (supervisor Fernando); **Revisar nóminas e
+  incidencias y enviar recibos a Eréndira** los jueves a Paola (supervisora
+  Eréndira); **Junta semanal de altas y bajas** los jueves a Eréndira
+  (supervisor Fernando). `actividades_recurrentes` solo admite un supervisor:
+  Belén no queda en las tarjetas. El generador no salta festivos (sale el 1-ene).
+  Propuesto y no elegido: aviso de quien dejó de checar, candado de alta sin
+  expediente completo, checador y Nómina contra checador para Paola.
 - **Formato nuevo del control BBVA (10-oct-2026, Christian: "no me deja
   subir mi archivo, no lo reconoce")**: "BBVA MANTTO - KPIs.xlsm" trae el
   encabezado en la fila 12 con "Folio/UDA" (antes "FOLIO CLIENTE" en las
