@@ -2533,6 +2533,20 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   Alma sin cambio. **Policy o función nueva de RH → comparar con
   `auth_rol_rh()` / `auth_rol_rh_definer()`, no con `auth_rol()`, y en la app
   `esRh(p)`.**
+- **Consulta de expedientes para el área contable (28-dic-2026, Mario: "el
+  área contable y Paola Ramírez pueden tener acceso al expediente como consulta
+  de los trabajadores")** (`20261228090000`, aplicada como
+  `expediente_rh_consulta`): permiso por persona **'rh_consulta'** (no es rol)
+  → `auth_consulta_expedientes()` y policies de SOLO lectura en `personal`,
+  `documentos_personal` (los archivos los firma `rh-documentos` con la RLS de
+  quien pide), `tipos_documento_personal`, `contrataciones` y
+  `personal_credenciales_cliente`. Sembrado: Belén Vergara, Allison Salgado y
+  Paola Catalina Ramírez Robles (auxiliar de nóminas). App:
+  `consultaExpedientes` / `soloConsultaExpedientes` (`lib/modulos.ts`, con
+  prueba); `/rh` abre solo "Documentos / Expediente" sin "Subir archivo" ni
+  "Subir expediente completo" (`PestanaDocumentos soloConsulta`). Probado en
+  rollback: Paola y Belén ven 116 fichas y 800 documentos y no actualizan;
+  Alma no ve nada. Agregar a alguien = renglón en `permisos_modulo` por SQL.
 - **Link a cuentas operativas (2-oct-2026, Fernando con Carlos Sánchez
   Xilot, supervisor_bbva)**: `generar-link-acceso` v5 usa
   `rh_puede_mandar_acceso()` (personal contratado con rol básico,

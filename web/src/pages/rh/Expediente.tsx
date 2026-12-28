@@ -215,7 +215,7 @@ async function tokenSesion() {
   return data.session?.access_token ?? "";
 }
 
-export function PestanaDocumentos({ personalInicial }: { personalInicial?: string | null } = {}) {
+export function PestanaDocumentos({ personalInicial, soloConsulta = false }: { personalInicial?: string | null; soloConsulta?: boolean } = {}) {
   const { perfil } = useAuth();
   const { data: personal } = usePersonalLista();
   const { data: faltantes, isLoading: cargandoFaltantes } = useDocumentosFaltantes();
@@ -249,7 +249,7 @@ export function PestanaDocumentos({ personalInicial }: { personalInicial?: strin
       <div className="max-w-md">
         <label className={etiquetaCampo}>Persona</label>
         <select value={personaId ?? ""} onChange={(e) => setPersonaId(e.target.value || null)} className={campoTexto}>
-          <option value="">Selecciona a quién le vas a armar el expediente…</option>
+          <option value="">{soloConsulta ? "Selecciona a quién quieres consultar…" : "Selecciona a quién le vas a armar el expediente…"}</option>
           {activos.map((p) => (
             <option key={p.id} value={p.id}>
               {p.nombre}
@@ -266,7 +266,7 @@ export function PestanaDocumentos({ personalInicial }: { personalInicial?: strin
         </p>
       )}
 
-      {persona && <ExpedientePersona persona={persona} puedeAplicar={puedeAplicar} />}
+      {persona && <ExpedientePersona persona={persona} puedeAplicar={puedeAplicar} soloConsulta={soloConsulta} />}
 
       <section>
         <h2 className="mb-2 text-sm font-semibold text-slate-700">Expediente incompleto (todo el personal activo)</h2>
@@ -331,7 +331,7 @@ export function PestanaDocumentos({ personalInicial }: { personalInicial?: strin
   );
 }
 
-function ExpedientePersona({ persona, puedeAplicar }: { persona: Personal; puedeAplicar: boolean }) {
+function ExpedientePersona({ persona, puedeAplicar, soloConsulta = false }: { persona: Personal; puedeAplicar: boolean; soloConsulta?: boolean }) {
   const queryClient = useQueryClient();
   const { data: filas, isLoading } = useExpediente(persona.id);
   const completos = (filas ?? []).filter((f) => f.estado === "vigente").length;
@@ -362,7 +362,7 @@ function ExpedientePersona({ persona, puedeAplicar }: { persona: Personal; puede
       <CredencialesClientePersona personalId={persona.id} puedeEditar={puedeAplicar} />
 
       {isLoading && <p className="text-sm text-slate-400">Cargando expediente…</p>}
-      {filas && filas.length > 0 && (
+      {filas && filas.length > 0 && !soloConsulta && (
         <SubirExpedienteCompleto
           key={filas.map((f) => f.documento_id ?? "-").join("|")}
           persona={persona}
@@ -373,7 +373,7 @@ function ExpedientePersona({ persona, puedeAplicar }: { persona: Personal; puede
           }}
         />
       )}
-      {filas?.map((f) => <FilaDocumento key={f.tipo_documento_id} fila={f} persona={persona} puedeAplicar={puedeAplicar} />)}
+      {filas?.map((f) => <FilaDocumento key={f.tipo_documento_id} fila={f} persona={persona} puedeAplicar={puedeAplicar} soloConsulta={soloConsulta} />)}
     </div>
   );
 }
@@ -384,7 +384,7 @@ const ESTADO: Record<ExpedienteFila["estado"], { etiqueta: string; clase: string
   falta: { etiqueta: "Falta", clase: "bg-slate-100 text-slate-600" },
 };
 
-function FilaDocumento({ fila, persona, puedeAplicar }: { fila: ExpedienteFila; persona: Personal; puedeAplicar: boolean }) {
+function FilaDocumento({ fila, persona, puedeAplicar, soloConsulta = false }: { fila: ExpedienteFila; persona: Personal; puedeAplicar: boolean; soloConsulta?: boolean }) {
   const queryClient = useQueryClient();
   const [subiendo, setSubiendo] = useState(false);
   const [mostrarSubir, setMostrarSubir] = useState(false);
@@ -511,9 +511,11 @@ function FilaDocumento({ fila, persona, puedeAplicar }: { fila: ExpedienteFila; 
             verificado
           </label>
         )}
-        <button onClick={() => setMostrarSubir((v) => !v)} className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
-          {mostrarSubir ? "Cancelar" : fila.documento_id ? "Subir versión nueva" : "Subir archivo"}
-        </button>
+        {!soloConsulta && (
+          <button onClick={() => setMostrarSubir((v) => !v)} className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50">
+            {mostrarSubir ? "Cancelar" : fila.documento_id ? "Subir versión nueva" : "Subir archivo"}
+          </button>
+        )}
       </div>
 
       {mostrarSubir && (
