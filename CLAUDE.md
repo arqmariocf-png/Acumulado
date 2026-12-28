@@ -875,8 +875,12 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   Andrea Torres y Paola Ramírez (supervisor Fernando); **Revisar nóminas e
   incidencias y enviar recibos a Eréndira** los jueves a Paola (supervisora
   Eréndira); **Junta semanal de altas y bajas** los jueves a Eréndira
-  (supervisor Fernando). `actividades_recurrentes` solo admite un supervisor:
-  Belén no queda en las tarjetas. El generador no salta festivos (sale el 1-ene).
+  (supervisor Fernando). Belén va de **corresponsable** en las 5 (mismo día,
+  Mario: "agrega a Belén en las tarjetas también"): `actividades_recurrentes.
+  corresponsables uuid[]` y `fn_generar_actividades_recurrentes` los pasa a
+  `tarjetas.corresponsables` (`20261228100000`, aplicada como
+  `recurrentes_corresponsables`; probado en rollback con el 31-dic: 2 tarjetas
+  con Belén). El generador no salta festivos (sale el 1-ene).
   Propuesto y no elegido: aviso de quien dejó de checar, candado de alta sin
   expediente completo, checador y Nómina contra checador para Paola.
 - **Formato nuevo del control BBVA (10-oct-2026, Christian: "no me deja
