@@ -73,6 +73,16 @@ export function esRh(p: { rol: string; modulos?: string[] | null } | null | unde
   if (!p) return false;
   return p.rol === "rh" || (p.modulos ?? []).includes("rh");
 }
+/** Permiso por persona 'rh_consulta' (28-dic-2026, Mario: "el área contable y
+ * Paola Ramírez pueden tener acceso al expediente como consulta"): ve la ficha
+ * y los documentos del expediente de todos, sin subir ni editar. */
+export function consultaExpedientes(p: { rol: string; modulos?: string[] | null } | null | undefined): boolean {
+  return !!p && (p.modulos ?? []).includes("rh_consulta");
+}
+/** Solo entra a RH por la consulta de expedientes (no es RH, ni rh_documentos, ni admin). */
+export function soloConsultaExpedientes(p: { rol: string; modulos?: string[] | null } | null | undefined): boolean {
+  return !!p && consultaExpedientes(p) && !esRh(p) && p.rol !== "rh_documentos" && p.rol !== "admin";
+}
 export const ETIQUETA_NIVEL_RH: Record<"administrativo" | "directivo", string> = { administrativo: "RH administrativo", directivo: "RH directivo" };
 
 /** El sexo se guarda como "M"/"F"; en pantalla va la palabra completa. Con

@@ -1,4 +1,4 @@
-import { esRh, esRhDirectivo, esRolBasico } from "./modulos.ts";
+import { consultaExpedientes, esRh, esRhDirectivo, esRolBasico, soloConsultaExpedientes } from "./modulos.ts";
 import { esContabilidad } from "./puestos.ts";
 import { menuPermitido } from "./rolesDeberSer.ts";
 import type { ModuloClave, Profile } from "../types/database";
@@ -347,7 +347,7 @@ export const SECCIONES: SeccionMenu[] = [
         etiqueta: "Recursos humanos",
         descripcion: "indicadores, personal, operación, vacantes y accesos",
         uso: "Entra a los indicadores; de ahí el flujo de personal (contrato, expediente, alta), checador, asignaciones y accesos.",
-        visible: (p) => esRh(p) || p.rol === "rh_documentos" || esAdmin(p),
+        visible: (p) => esRh(p) || p.rol === "rh_documentos" || esAdmin(p) || consultaExpedientes(p),
         modulo: "rh",
         niveles: [
           {
@@ -364,15 +364,15 @@ export const SECCIONES: SeccionMenu[] = [
             etiqueta: "Personal",
             ruta: "/rh?tab=contrataciones",
             hijos: [
-              { etiqueta: "1. Contrataciones", ruta: "/rh?tab=contrataciones", visible: (p) => p.rol !== "rh_documentos" },
+              { etiqueta: "1. Contrataciones", ruta: "/rh?tab=contrataciones", visible: (p) => p.rol !== "rh_documentos" && !soloConsultaExpedientes(p) },
               { etiqueta: "2. Documentos / Expediente", ruta: "/rh?tab=documentos" },
-              { etiqueta: "3. Personal", ruta: "/rh?tab=personal", visible: (p) => p.rol !== "rh_documentos" },
+              { etiqueta: "3. Personal", ruta: "/rh?tab=personal", visible: (p) => p.rol !== "rh_documentos" && !soloConsultaExpedientes(p) },
             ],
           },
           {
             etiqueta: "Operación",
             ruta: "/rh?tab=checador",
-            visible: (p) => p.rol !== "rh_documentos",
+            visible: (p) => p.rol !== "rh_documentos" && !soloConsultaExpedientes(p),
             hijos: [
               {
                 etiqueta: "4. Checador",
@@ -389,13 +389,13 @@ export const SECCIONES: SeccionMenu[] = [
           {
             etiqueta: "Vacantes y actividades",
             ruta: "/rh?tab=actividades",
-            visible: (p) => p.rol !== "rh_documentos",
+            visible: (p) => p.rol !== "rh_documentos" && !soloConsultaExpedientes(p),
             hijos: [
               { etiqueta: "Vacantes", ruta: "/rh?tab=vacantes", visible: (p) => esRhDirectivo(p) },
               { etiqueta: "Actividades", ruta: "/rh?tab=actividades" },
             ],
           },
-          { etiqueta: "Accesos al sistema", ruta: "/rh?tab=accesos" },
+          { etiqueta: "Accesos al sistema", ruta: "/rh?tab=accesos", visible: (p) => !soloConsultaExpedientes(p) },
         ],
       },
       { ruta: "/bbva/asistencia", etiqueta: "Asistencia de mi equipo", descripcion: "marcas del checador de tu gente", uso: "Para revisar quién llegó, a qué hora y desde dónde.", visible: (p) => p.rol === "supervisor" || p.rol === "directivo" || (p.modulos ?? []).includes("checador") || (bbva(p) && p.rol !== "rh") , modulo: "rh" },

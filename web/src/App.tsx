@@ -385,7 +385,7 @@ function Enrutador() {
             </Route>
           </Route>
 
-          <Route element={<ProtectedRoute roles={["rh", "rh_documentos"]} oPermiso={(p) => (p.modulos ?? []).includes("rh")} />}>
+          <Route element={<ProtectedRoute roles={["rh", "rh_documentos"]} oPermiso={(p) => (p.modulos ?? []).includes("rh") || (p.modulos ?? []).includes("rh_consulta")} />}>
             <Route path="/rh" element={<RH />} />
           </Route>
 

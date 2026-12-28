@@ -15,7 +15,7 @@ import { EquiposSupervisor } from "./rh/EquiposSupervisor";
 import { PestanaDocumentos } from "./rh/Expediente";
 import { KpiActividades, KpiChecador, KpiVacantes } from "./rh/KpisRh";
 import { htmlFiniquito, revisarSalarios, salarioReal, sueldoSemanalDesde } from "../lib/documentosRh";
-import { esRh, esRhDirectivo } from "../lib/modulos";
+import { esRh, esRhDirectivo, soloConsultaExpedientes } from "../lib/modulos";
 import { abrirParaImprimir } from "../lib/imprimir";
 import { patronDe } from "./MisDocumentos";
 import { COLOR_ESTADO, hoyMx, useCredencialesCliente } from "./rh/CredencialesCliente";
@@ -108,7 +108,9 @@ export function RH() {
   // 'rh' (ej. Eréndira) -- no debe ver ni las otras pestañas (sueldos,
   // asignaciones diarias, datos de personal editables) aunque RLS ya se lo
   // bloquee del lado del dato, ver 20260828020000_rh_documentos_rol_enum.sql.
-  const soloDocumentos = perfil?.rol === "rh_documentos";
+  // Consulta de expedientes (área contable, 28-dic-2026): solo el expediente, sin subir.
+  const soloConsulta = soloConsultaExpedientes(perfil);
+  const soloDocumentos = perfil?.rol === "rh_documentos" || soloConsulta;
   const directivo = esRhDirectivo(perfil);
   const pestanas = soloDocumentos ? PESTANAS.filter((p) => p.valor === "documentos") : PESTANAS.filter((p) => !p.directivo || directivo);
   const secciones = SECCIONES.map((s) => ({ ...s, pestanas: s.pestanas.filter((v) => pestanas.some((p) => p.valor === v)) })).filter((s) => s.pestanas.length > 0);
@@ -131,6 +133,7 @@ export function RH() {
   return (
     <div>
       <h1 className="mb-1 text-xl font-semibold text-slate-900">Recursos Humanos</h1>
+      {soloConsulta && <p className="mb-3 text-xs text-slate-500">Consulta de expedientes del personal (solo lectura).</p>}
       {esRh(perfil) && (
         <p className="mb-3 text-xs text-slate-500">{directivo ? "RH directivo: indicadores, todo el módulo, accesos y roles." : "RH administrativo: contratos, expedientes, personal, checador, asignaciones, actividades y links de acceso."}</p>
       )}
@@ -178,7 +181,7 @@ export function RH() {
           {pestana === "asignaciones" && <PestanaAsignaciones />}
           {pestana === "epp" && <EquipoProteccion />}
           {pestana === "contrataciones" && <PestanaContrataciones />}
-          {pestana === "documentos" && <PestanaDocumentos personalInicial={params.get("personal")} />}
+          {pestana === "documentos" && <PestanaDocumentos personalInicial={params.get("personal")} soloConsulta={soloConsulta} />}
           {pestana === "checador" && <PestanaChecador sub={params.get("sub")} setSub={(v) => { const sig = new URLSearchParams(params); sig.set("sub", v); setParams(sig, { replace: true }); }} />}
           {pestana === "kpi_checador" && <KpiChecador />}
           {pestana === "kpi_vacantes" && <KpiVacantes />}
