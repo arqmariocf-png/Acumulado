@@ -96,3 +96,25 @@ export function armarTesoreria(saldos: SaldoEmpresa[], pagos: PagoTesoreria[], h
   }
   return [...mapa.values()].sort((a, b) => a.empresa_nombre.localeCompare(b.empresa_nombre));
 }
+
+/** Buscador de Tesorería (29-dic-2026, Mario: "agrega en tesorería un
+ * buscador de OC por número y nombre"). Busca por folio de la OC (con o sin
+ * serie y ceros: "1436", "IA-OS-1436", "0889"), proveedor, concepto y obra;
+ * sin acentos y con las palabras en cualquier orden. */
+const sinAcentos = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+export function coincideBusquedaPago(
+  p: { id_orden?: string | null; beneficiario?: string | null; concepto?: string | null; oc_proyecto?: string | null; beneficiario_bancario?: string | null },
+  busqueda: string,
+): boolean {
+  const palabras = sinAcentos(busqueda).split(/\s+/).filter(Boolean);
+  if (palabras.length === 0) return true;
+  const folio = sinAcentos(p.id_orden ?? "");
+  const numeroFolio = (folio.match(/\d+/g) ?? []).map((n) => String(Number(n)));
+  const texto = sinAcentos([p.id_orden, p.beneficiario, p.beneficiario_bancario, p.concepto, p.oc_proyecto].filter(Boolean).join(" "));
+  return palabras.every((w) => texto.includes(w) || (/^\d+$/.test(w) && numeroFolio.includes(String(Number(w)))));
+}

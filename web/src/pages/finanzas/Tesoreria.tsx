@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
-import { armarTesoreria, semaforoTesoreria, type ColorTesoreria } from "../../lib/tesoreria";
+import { armarTesoreria, coincideBusquedaPago, semaforoTesoreria, type ColorTesoreria } from "../../lib/tesoreria";
 import { useSaldosDia } from "./SaldosEmpresas";
 import { DatosBancariosProveedor } from "../../components/DatosBancariosProveedor";
 import { desgloseIvaPago } from "../../lib/ivaPago";
@@ -107,6 +107,8 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
     requestAnimationFrame(() => document.getElementById("por-pagar")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const [aviso, setAviso] = useState<string | null>(null);
+  // Buscador de OC por número y nombre (29-dic-2026, Mario).
+  const [busqueda, setBusqueda] = useState("");
   // Pagos marcados para registrarlos como UNA sola transferencia (22-dic-2026).
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const alternarMarcado = (id: string) =>
@@ -211,11 +213,12 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
     setAviso(mensaje);
     for (const k of [["tesoreria"], ["pagos-programados"], ["oc-pagos"]]) queryClient.invalidateQueries({ queryKey: k });
   };
-  const pendientes = (pagos ?? []).filter((p) => p.estatus === "pendiente" && p.fecha_programada <= hoy && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
+  const buscados = (pagos ?? []).filter((p) => coincideBusquedaPago(p, busqueda));
+  const pendientes = buscados.filter((p) => p.estatus === "pendiente" && p.fecha_programada <= hoy && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
   // Todo lo que dirección dejó "programado a pago" para después: Delia lo ve
   // venir aunque no sea de hoy (Mario, 29-sep-2026).
-  const proximos = (pagos ?? []).filter((p) => p.estatus === "pendiente" && p.fecha_programada > hoy && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
-  const pagadosHoy = (pagos ?? []).filter((p) => p.estatus === "pagado" && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
+  const proximos = buscados.filter((p) => p.estatus === "pendiente" && p.fecha_programada > hoy && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
+  const pagadosHoy = buscados.filter((p) => p.estatus === "pagado" && (!filtroEmpresa || p.empresa_id === filtroEmpresa));
   const elegidos = (pagos ?? []).filter((p) => marcados.has(p.id) && esTransferible(p));
   const fila = (p: PagoVista) => (
     <FilaPago
@@ -385,6 +388,28 @@ export function Tesoreria({ compacto = false }: { compacto?: boolean }) {
               ¿Una transferencia cubrió varias órdenes? Márcalas con la casilla y regístralas juntas. ¿Una orden salió en varias transferencias? Usa "Varias transferencias" en su renglón.
             </p>
           )}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar OC por número o nombre (1436, Andamios, obra…)"
+              aria-label="Buscar OC por número o nombre"
+              className="w-full max-w-md rounded border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            {busqueda.trim() && (
+              <span className="text-xs text-slate-500">
+                {pendientes.length + pagadosHoy.length + proximos.length} pago(s) ·{" "}
+                <button type="button" onClick={() => setBusqueda("")} className="underline">
+                  limpiar
+                </button>{" "}
+                · ¿una OC ya pagada otro día?{" "}
+                <Link to={`/ordenes?tipo=OC&buscar=${encodeURIComponent(busqueda.trim())}&backoffice=1`} className="underline">
+                  búscala en Órdenes
+                </Link>
+              </span>
+            )}
+          </div>
           <Seccion id="por-pagar" titulo="Por pagar hoy" grupos={porEmpresa(pendientes)} vacio="No hay pagos pendientes para hoy." render={fila} />
           <Seccion titulo="Pagados hoy" grupos={porEmpresa(pagadosHoy)} vacio="Todavía no se marca ningún pago hoy." render={fila} />
           <Seccion titulo="Programados a pago para después" grupos={porEmpresa(proximos)} vacio="Dirección no ha programado pagos para los próximos días." render={fila} />

@@ -10,6 +10,7 @@ import { EditorOrden } from "./EditorOrden";
 import { VentaInterempresa } from "./VentaInterempresa";
 import { CompraInterempresaDesdeOv } from "./CompraInterempresaDesdeOv";
 import { FacturarOrden } from "../../components/FacturarOrden";
+import { BotonFacturadaFuera, useOvFacturadasFuera } from "../../components/FacturadaFuera";
 import { puedeFacturar } from "../../lib/facturacion";
 import { CeldaObraOv } from "../../components/ObraDeOv";
 import { rutaVerArchivo } from "../../lib/verArchivo";
@@ -231,6 +232,9 @@ export function Ordenes() {
       return new Map(((data ?? []) as { id: string; orden_venta_id: string | null; serie: string | null; folio: string | null; uuid: string | null; entorno: string }[]).filter((x) => x.orden_venta_id).map((x) => [x.orden_venta_id as string, x]));
     },
   });
+
+  // OV facturadas por fuera (29-dic-2026): no se vuelven a timbrar aquí.
+  const facturadasFuera = useOvFacturadasFuera(vista === "OV");
 
   // OC de la empresa del grupo a la que se vendió y cómo va su pago (fn_ov_oc_cliente).
   const ocCliente = useQuery({
@@ -570,7 +574,10 @@ export function Ordenes() {
                           Factura {[facturasOv.data.get(o.id)?.serie, facturasOv.data.get(o.id)?.folio].filter(Boolean).join(" ") || "✓"}{facturasOv.data.get(o.id)?.entorno === "sandbox" ? " (sandbox)" : ""}
                         </a>
                       )}
-                      {o.tipo === "OV" && !cerrada(o) && o.fuente === "acumulado" && !facturasOv.data?.get(o.id) && puedeFacturar(perfil) && (
+                      {o.tipo === "OV" && !facturasOv.data?.get(o.id) && (facturadasFuera.data?.get(o.id) || !cerrada(o)) && (
+                        <BotonFacturadaFuera ovId={o.id} folioOv={o.folio} marca={facturadasFuera.data?.get(o.id)} puede={puedeFacturar(perfil)} />
+                      )}
+                      {o.tipo === "OV" && !cerrada(o) && o.fuente === "acumulado" && !facturasOv.data?.get(o.id) && !facturadasFuera.data?.get(o.id) && puedeFacturar(perfil) && (
                         <button type="button" onClick={() => setFacturando(o.id)} title="Timbrar la factura de esta orden de venta en factura.com" className="rounded border border-emerald-300 px-2 py-1 text-xs text-emerald-800 hover:bg-emerald-50">
                           Facturar
                         </button>
