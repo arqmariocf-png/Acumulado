@@ -49,3 +49,18 @@ test("armarTesoreria cruza saldos y pagos por empresa; efectivo aparte; vencidos
   assert.equal(semaforoTesoreria(a).color, "ambar");
   assert.equal(filas[1].saldo_final, 0);
 });
+
+test("buscador de Tesorería por folio y nombre", async () => {
+  const { coincideBusquedaPago } = await import("./tesoreria.ts");
+  const p = { id_orden: "IA-OS-1436", beneficiario: "ANDAMIOS PARA LA CONSTRUCCION SA DE CV", concepto: "OC IA-OS-1436", oc_proyecto: "Structural Reinforcement in TPB-A60" };
+  assert.equal(coincideBusquedaPago(p, ""), true);
+  assert.equal(coincideBusquedaPago(p, "1436"), true);
+  assert.equal(coincideBusquedaPago(p, "ia-os-1436"), true);
+  assert.equal(coincideBusquedaPago(p, "01436"), true);
+  assert.equal(coincideBusquedaPago(p, "andamios construcción"), true);
+  assert.equal(coincideBusquedaPago(p, "construccion andamios 1436"), true);
+  assert.equal(coincideBusquedaPago(p, "tpb"), true);
+  assert.equal(coincideBusquedaPago(p, "1437"), false);
+  assert.equal(coincideBusquedaPago(p, "cemex"), false);
+  assert.equal(coincideBusquedaPago({ id_orden: "41187", beneficiario: "Bodega Cruz Azul" }, "41187"), true);
+});

@@ -869,6 +869,23 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   "BBVA Mantenimiento · Actividades" (CSC); se cierra sola al subir el
   concentrado (`actividades_recurrentes.cierre_evento = 'bbva_concentrado'`,
   trigger en `bbva_mantenimiento_snapshots`; `20261008090000`).
+- **OV facturada por fuera y buscador de Tesorería (29-dic-2026, Mario:
+  "agrega una opción para marcar que una OV ya está facturada porque hay
+  excepciones que se facturan por fuera y se duplican"; "agrega en tesorería
+  un buscador de OC por número y nombre")** (`20261229090000`, aplicada como
+  `ov_facturada_por_fuera`): `ordenes_venta.facturada_fuera_en/_por/
+  _por_nombre/_folio/_nota`; `fn_ov_marcar_facturada_fuera(ov, folio, nota)`
+  (folio o nota obligatorio; no canceladas ni con factura timbrada) y
+  `fn_ov_quitar_facturada_fuera(ov, motivo)`, las dos con
+  `auth_opera_facturacion` y anotando en `notas`; `fn_ov_para_facturar`
+  rechaza la OV marcada. En `/ordenes?tipo=OV` botón **"Ya facturada"** y
+  etiqueta "Facturada por fuera · folio" con "quitar"; ya no sale
+  "Facturar" (`components/FacturadaFuera.tsx`). Probado en rollback.
+  Tesorería: buscador arriba de "Por pagar hoy" (folio con o sin serie/ceros,
+  proveedor, concepto, obra; `coincideBusquedaPago` en `lib/tesoreria.ts`,
+  con prueba); busca en lo que trae Tesorería y liga a Órdenes para lo demás.
+  Mismo día, IA-OS-1436 (AEP, Andamios $818.59) regresada a pendiente con
+  `fn_pago_regresar_pendiente`: tenía el comprobante de la OC 0889.
 - **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir
   solo las actividades recurrentes. En "RH · Actividades" (por SQL, creadas por
   Mario): **Revisión de personal en obra** lunes y viernes a Raúl Molina, Maria
