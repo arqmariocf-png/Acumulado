@@ -105,11 +105,11 @@ test("ordenarFolioReciente: OC y OS de la misma serie por número de mayor a men
 
 test("Excel de OV con la OC del cliente y su estatus de pago", () => {
   const csv = csvOrdenesConDetalle(
-    [{ id: "a", tipo: "OV", folio: "IA-OV-0222", fecha: "2026-12-07", empresa: "AEP", contraparte: "CSC", proyecto: "Obra", total: 924.94, estado: "abierta", fuente: "acumulado", oc_cliente: "IA-OC-1107 (CSC)", estatus_pago_cliente: "pago programado 16/12", saldo_cliente: 924.94 }],
+    [{ id: "a", tipo: "OV", folio: "IA-OV-0222", fecha: "2026-12-07", empresa: "AEP", contraparte: "CSC", proyecto: "Obra", total: 924.94, estado: "abierta", fuente: "acumulado", oc_cliente: "IA-OC-1107 (CSC)", estatus_pago_cliente: "pago programado 16/12", saldo_cliente: 924.94, factura: "A 120" }],
     new Map(),
     true,
   );
   const [enc, fila] = csv.split("\n");
-  assert.match(enc, /"OC\/OS de la otra empresa","OC del cliente","Estatus de pago del cliente","Falta por pagar","Partida"/);
-  assert.match(fila, /"IA-OC-1107 \(CSC\)","pago programado 16\/12","924.94","","",/);
+  assert.match(enc, /"OC\/OS de la otra empresa","OC del cliente","Estatus de pago del cliente","Falta por pagar","Factura","Partida"/);
+  assert.match(fila, /"IA-OC-1107 \(CSC\)","pago programado 16\/12","924.94","A 120","",/);
 });

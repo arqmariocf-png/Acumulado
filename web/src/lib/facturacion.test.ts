@@ -47,12 +47,13 @@ test("conceptos prellenados: partida > memoria > producto > default", () => {
     { clave_prod_serv_default: "01010101", clave_unidad_default: "H87" },
   );
   assert.equal(cs.length, 4);
-  assert.deepEqual(cs[0], { linea_id: "a", descripcion: "Varilla 3/8", unidad: "PZA", cantidad: 10, precio: 122, iva: true, clave_prod_serv: "30102200", clave_unidad: "H87" });
+  assert.deepEqual(cs[0], { linea_id: "a", descripcion: "Varilla 3/8", unidad: "PZA", cantidad: 10, precio: 122, iva: true, iva_tipo: "16", clave_prod_serv: "30102200", clave_unidad: "H87" });
   assert.equal(cs[1].clave_prod_serv, "30111601");
   assert.equal(cs[1].clave_unidad, "XSA");
   assert.equal(cs[2].clave_prod_serv, "78101800");
   assert.equal(cs[2].clave_unidad, "E48");
   assert.equal(cs[2].iva, false);
+  assert.equal(cs[2].iva_tipo, "0");
   assert.equal(cs[3].clave_prod_serv, "01010101");
   assert.equal(cs[3].clave_unidad, "H87");
 });
@@ -68,7 +69,7 @@ test("receptor prellenado y validación", () => {
   assert.equal(r.uso_cfdi, "G03");
   const sin = receptorDesdeOv("Mario Contreras Farfán", clientes.map((c) => ({ ...c, coincide: false })));
   assert.deepEqual(sin, { cliente_id: null, razon_social: "Mario Contreras Farfán", rfc: "", regimen_fiscal: "", codigo_postal: "", email: "", uso_cfdi: "G03" });
-  const conceptos = [{ linea_id: "a", descripcion: "Varilla", unidad: "PZA", cantidad: 1, precio: 10, iva: true, clave_prod_serv: "30102200", clave_unidad: "H87" }];
+  const conceptos = [{ linea_id: "a", descripcion: "Varilla", unidad: "PZA", cantidad: 1, precio: 10, iva: true, iva_tipo: "16" as const, clave_prod_serv: "30102200", clave_unidad: "H87" }];
   assert.deepEqual(revisarFactura({ receptor: { ...r, rfc: "RAM0210042V9" }, conceptos, forma_pago: "03", config: { con_llaves: true, serie_id: 5 } }), []);
   assert.deepEqual(revisarFactura({ receptor: sin, conceptos: [{ ...conceptos[0], clave_prod_serv: "", clave_unidad: "" }], forma_pago: "", config: null }), [
     "La empresa no tiene llaves de factura.com: captúralas en Contabilidad › Facturación.",
@@ -84,4 +85,13 @@ test("receptor prellenado y validación", () => {
   assert.equal(puedeFacturar({ rol: "corporativo" }), true);
   assert.equal(puedeFacturar({ rol: "almacen", modulos: ["contabilidad"] }), true);
   assert.equal(puedeFacturar({ rol: "almacen", modulos: [] }), false);
+});
+
+test("totales con IVA 16 %, tasa 0 % y exento", () => {
+  const t = totalesCaptura([
+    { cantidad: 1, precio: 100, iva: true, iva_tipo: "16" },
+    { cantidad: 2, precio: 50, iva: false, iva_tipo: "0" },
+    { cantidad: 1, precio: 30, iva: false, iva_tipo: "exento" },
+  ]);
+  assert.deepEqual(t, { subtotal: 230, iva: 16, total: 246 });
 });

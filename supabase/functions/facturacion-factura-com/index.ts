@@ -246,6 +246,7 @@ Deno.serve(async (req) => {
         cantidad: Number(c.cantidad),
         precio: Number(c.precio),
         iva: c.iva !== false,
+        iva_tipo: c.iva_tipo === "16" || c.iva_tipo === "0" || c.iva_tipo === "exento" ? c.iva_tipo : null,
         no_identificacion: c.no_identificacion ?? null,
       }));
       const problemas = [...revisarReceptor(receptorLimpio), ...revisarConceptos(conceptos)];
@@ -316,7 +317,7 @@ Deno.serve(async (req) => {
         respuesta: r.json ?? { status: r.status, texto: r.texto.slice(0, 2000) },
         creado_por: auth.user.id,
         creado_por_nombre: perfil?.nombre ?? null,
-        conceptos: conceptos.map((x) => ({ linea_id: x.linea_id, descripcion: x.descripcion, clave_prod_serv: x.clave_prod_serv, clave_unidad: x.clave_unidad, unidad: x.unidad })),
+        conceptos: conceptos.map((x) => ({ linea_id: x.linea_id, descripcion: x.descripcion, clave_prod_serv: x.clave_prod_serv, clave_unidad: x.clave_unidad, unidad: x.unidad, iva_tipo: x.iva_tipo })),
       };
       if (!t.ok) {
         await srv.rpc("fn_factura_registrar", { p: { ...base, estado: "error" } });

@@ -85,3 +85,39 @@ test("validaciones", () => {
     "Partida 1: el precio no es válido.",
   ]);
 });
+
+test("IVA 16 %, tasa 0 %, exento y no objeto en el CFDI", () => {
+  const base = { clave_prod_serv: "30102200", clave_unidad: "H87", unidad: "Pieza", cantidad: 2, precio: 50 };
+  const cuerpo = construirCfdi({
+    receptor_uid: "U1",
+    uso_cfdi: "G03",
+    serie_id: 1,
+    forma_pago: "03",
+    metodo_pago: "PUE",
+    enviar_correo: false,
+    conceptos: [
+      { ...base, descripcion: "A", iva: true, iva_tipo: "16" },
+      { ...base, descripcion: "B", iva: false, iva_tipo: "0" },
+      { ...base, descripcion: "C", iva: false, iva_tipo: "exento" },
+      { ...base, descripcion: "D", iva: false },
+      { ...base, descripcion: "E", iva: true },
+    ],
+  });
+  const cs = cuerpo.Conceptos as Record<string, unknown>[];
+  const tr = (i: number) => ((cs[i].Impuestos as { Traslados: Record<string, unknown>[] } | undefined)?.Traslados ?? [])[0];
+  assert.deepEqual(tr(0), { Base: 100, Impuesto: "002", TipoFactor: "Tasa", TasaOCuota: "0.16", Importe: 16 });
+  assert.deepEqual(tr(1), { Base: 100, Impuesto: "002", TipoFactor: "Tasa", TasaOCuota: "0.000000", Importe: 0 });
+  assert.deepEqual(tr(2), { Base: 100, Impuesto: "002", TipoFactor: "Exento" });
+  assert.equal(cs[2].ObjetoImp, "02");
+  assert.equal(cs[3].ObjetoImp, "01");
+  assert.equal(cs[3].Impuestos, undefined);
+  assert.equal(tr(4).TasaOCuota, "0.16");
+  assert.deepEqual(
+    totalesConceptos([
+      { cantidad: 1, precio: 100, iva: true, iva_tipo: "16" },
+      { cantidad: 1, precio: 100, iva: false, iva_tipo: "0" },
+      { cantidad: 1, precio: 100, iva: false, iva_tipo: "exento" },
+    ]),
+    { subtotal: 300, iva: 16, total: 316 },
+  );
+});

@@ -194,7 +194,7 @@ export interface LineaExcelOrden {
 }
 
 /** OV vendida a otra empresa del grupo: su OC y cómo va el pago (15-dic-2026). */
-export const COLUMNAS_PAGO_CLIENTE = ["OC del cliente", "Estatus de pago del cliente", "Falta por pagar"];
+export const COLUMNAS_PAGO_CLIENTE = ["OC del cliente", "Estatus de pago del cliente", "Falta por pagar", "Factura"];
 
 export const COLUMNAS_DETALLE_ORDENES = ["Partida", "Concepto", "Unidad", "Cantidad", "Precio unitario s/IVA", "Importe c/IVA"];
 
@@ -204,7 +204,7 @@ export const COLUMNAS_DETALLE_ORDENES = ["Partida", "Concepto", "Unidad", "Canti
  * un renglón con el detalle vacío. Las del backoffice traen el precio con IVA
  * (el total es la suma de cantidad × precio); las de aquí, sin IVA. */
 export function csvOrdenesConDetalle(
-  filas: { id: string; tipo: TipoOrden; folio: string; fecha: string | null; empresa: string; contraparte: string | null; forma_pago?: string | null; proyecto: string | null; total: number | null; estado: string; fuente: string; interempresa_ov?: string; interempresa_oc?: string; oc_cliente?: string; estatus_pago_cliente?: string; saldo_cliente?: number | null }[],
+  filas: { id: string; tipo: TipoOrden; folio: string; fecha: string | null; empresa: string; contraparte: string | null; forma_pago?: string | null; proyecto: string | null; total: number | null; estado: string; fuente: string; interempresa_ov?: string; interempresa_oc?: string; oc_cliente?: string; estatus_pago_cliente?: string; saldo_cliente?: number | null; factura?: string }[],
   lineas: Map<string, LineaExcelOrden[]>,
   conPagoCliente = false,
 ): string {
@@ -214,7 +214,7 @@ export function csvOrdenesConDetalle(
   const renglones = [[...COLUMNAS_EXCEL_ORDENES, ...(conPagoCliente ? COLUMNAS_PAGO_CLIENTE : []), ...COLUMNAS_DETALLE_ORDENES]];
   for (const o of ordenarPorFolio(filas)) {
     const base = [o.empresa, o.folio, tipoTexto[o.tipo], o.contraparte ?? "", o.forma_pago ?? "", o.proyecto ?? "", o.total == null ? "" : Number(o.total).toFixed(2), o.fecha ?? "", o.estado, o.interempresa_ov ?? "", o.interempresa_oc ?? ""];
-    if (conPagoCliente) base.push(o.oc_cliente ?? "", o.estatus_pago_cliente ?? "", o.saldo_cliente == null ? "" : Number(o.saldo_cliente).toFixed(2));
+    if (conPagoCliente) base.push(o.oc_cliente ?? "", o.estatus_pago_cliente ?? "", o.saldo_cliente == null ? "" : Number(o.saldo_cliente).toFixed(2), o.factura ?? "");
     const ls = [...(lineas.get(o.id) ?? [])].sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0));
     if (!ls.length) {
       renglones.push([...base, "", "", "", "", "", ""]);

@@ -30,7 +30,17 @@ export interface ConceptoFactura {
   /** Precio unitario s/IVA. */
   precio: number;
   iva: boolean;
+  /** Tipo de IVA (29-dic-2026, Mario: "16 %, tasa 0 % y exento"). Si no
+   * viene, `iva` true = 16 % y false = no objeto de impuesto. */
+  iva_tipo?: TipoIva | null;
   no_identificacion?: string | null;
+}
+
+export type TipoIva = "16" | "0" | "exento";
+
+export function tipoIvaDe(c: Pick<ConceptoFactura, "iva" | "iva_tipo">): TipoIva | null {
+  if (c.iva_tipo === "16" || c.iva_tipo === "0" || c.iva_tipo === "exento") return c.iva_tipo;
+  return c.iva ? "16" : null;
 }
 
 export interface DatosFactura {
@@ -55,13 +65,13 @@ export interface TotalesFactura {
   total: number;
 }
 
-export function totalesConceptos(conceptos: Pick<ConceptoFactura, "cantidad" | "precio" | "iva">[]): TotalesFactura {
+export function totalesConceptos(conceptos: Pick<ConceptoFactura, "cantidad" | "precio" | "iva" | "iva_tipo">[]): TotalesFactura {
   let subtotal = 0;
   let iva = 0;
   for (const c of conceptos) {
     const importe = r2(c.cantidad * c.precio);
     subtotal = r2(subtotal + importe);
-    if (c.iva) iva = r2(iva + r2(importe * 0.16));
+    if (tipoIvaDe(c) === "16") iva = r2(iva + r2(importe * 0.16));
   }
   return { subtotal, iva, total: r2(subtotal + iva) };
 }
@@ -72,6 +82,7 @@ export function totalesConceptos(conceptos: Pick<ConceptoFactura, "cantidad" | "
 export function construirCfdi(d: DatosFactura): Record<string, unknown> {
   const Conceptos = d.conceptos.map((c) => {
     const base = r6(c.cantidad * c.precio);
+    const tipo = tipoIvaDe(c);
     const concepto: Record<string, unknown> = {
       ClaveProdServ: c.clave_prod_serv,
       Cantidad: r6(c.cantidad),
@@ -81,12 +92,20 @@ export function construirCfdi(d: DatosFactura): Record<string, unknown> {
       Descripcion: c.descripcion,
       Importe: base,
       Descuento: "0",
-      ObjetoImp: c.iva ? "02" : "01",
+      ObjetoImp: tipo ? "02" : "01",
     };
     if (c.no_identificacion) concepto.NoIdentificacion = c.no_identificacion;
-    if (c.iva) {
-      concepto.Impuestos = { Traslados: [{ Base: base, Impuesto: "002", TipoFactor: "Tasa", TasaOCuota: "0.16", Importe: r6(base * 0.16) }], Retenidos: [], Locales: [] };
-    }
+    // 16 % y tasa 0 % llevan TipoFactor Tasa con su tasa e importe; exento
+    // lleva TipoFactor Exento sin tasa ni importe (CFDI 4.0).
+    const traslado =
+      tipo === "16"
+        ? { Base: base, Impuesto: "002", TipoFactor: "Tasa", TasaOCuota: "0.16", Importe: r6(base * 0.16) }
+        : tipo === "0"
+          ? { Base: base, Impuesto: "002", TipoFactor: "Tasa", TasaOCuota: "0.000000", Importe: 0 }
+          : tipo === "exento"
+            ? { Base: base, Impuesto: "002", TipoFactor: "Exento" }
+            : null;
+    if (traslado) concepto.Impuestos = { Traslados: [traslado], Retenidos: [], Locales: [] };
     return concepto;
   });
   const cuerpo: Record<string, unknown> = {

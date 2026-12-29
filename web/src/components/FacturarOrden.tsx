@@ -7,6 +7,7 @@ import { rutaVerArchivo } from "../lib/verArchivo";
 import {
   FORMAS_PAGO_SAT,
   REGIMENES_FISCALES,
+  TIPOS_IVA,
   UNIDADES_SAT,
   USOS_CFDI,
   conceptosDesdeOv,
@@ -22,6 +23,7 @@ import {
   type ConceptoCaptura,
   type LineaOvFactura,
   type ReceptorCaptura,
+  type TipoIva,
 } from "../lib/facturacion";
 
 // Facturar una orden de venta con un clic (23-nov-2026, Mario). El panel
@@ -119,7 +121,7 @@ export function FacturarOrden({ ovId, onCerrar, onFacturada }: { ovId: string; o
           orden_venta_id: ovId,
           cliente_id: receptor.cliente_id,
           receptor: { rfc: receptor.rfc, razon_social: receptor.razon_social, regimen_fiscal: receptor.regimen_fiscal, codigo_postal: receptor.codigo_postal, email: receptor.email, uso_cfdi: receptor.uso_cfdi },
-          conceptos: conceptos.map((c) => ({ linea_id: c.linea_id, descripcion: c.descripcion, clave_prod_serv: c.clave_prod_serv.trim(), clave_unidad: c.clave_unidad.trim().toUpperCase(), unidad: nombreUnidadSat(c.clave_unidad), cantidad: c.cantidad, precio: c.precio, iva: c.iva })),
+          conceptos: conceptos.map((c) => ({ linea_id: c.linea_id, descripcion: c.descripcion, clave_prod_serv: c.clave_prod_serv.trim(), clave_unidad: c.clave_unidad.trim().toUpperCase(), unidad: nombreUnidadSat(c.clave_unidad), cantidad: c.cantidad, precio: c.precio, iva: c.iva_tipo === "16", iva_tipo: c.iva_tipo })),
           forma_pago: formaPago,
           metodo_pago: metodo,
           condiciones_pago: condiciones.trim() || null,
@@ -310,7 +312,13 @@ export function FacturarOrden({ ovId, onCerrar, onFacturada }: { ovId: string; o
                       <td className="px-2 py-1 text-right tabular-nums">{c.cantidad.toLocaleString("es-MX")}</td>
                       <td className="px-2 py-1 text-right tabular-nums">{dinero(c.precio)}</td>
                       <td className="px-2 py-1 text-center">
-                        <input type="checkbox" checked={c.iva} onChange={(e) => cambiarConcepto(i, { iva: e.target.checked })} />
+                        <select value={c.iva_tipo} onChange={(e) => cambiarConcepto(i, { iva_tipo: e.target.value as TipoIva, iva: e.target.value === "16" })} className={`${campo} w-28`} title="16 %, tasa 0 % o exento">
+                          {TIPOS_IVA.map((t) => (
+                            <option key={t.clave} value={t.clave}>
+                              {t.etiqueta}
+                            </option>
+                          ))}
+                        </select>
                       </td>
                       <td className="px-2 py-1 text-right tabular-nums">{dinero(Math.round(c.cantidad * c.precio * 100) / 100)}</td>
                     </tr>

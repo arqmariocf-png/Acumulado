@@ -129,9 +129,19 @@ export interface ConceptoCaptura {
   cantidad: number;
   precio: number;
   iva: boolean;
+  /** 16 %, tasa 0 % o exento (29-dic-2026). `iva` = (iva_tipo === "16"). */
+  iva_tipo: TipoIva;
   clave_prod_serv: string;
   clave_unidad: string;
 }
+
+export type TipoIva = "16" | "0" | "exento";
+
+export const TIPOS_IVA: { clave: TipoIva; etiqueta: string }[] = [
+  { clave: "16", etiqueta: "IVA 16 %" },
+  { clave: "0", etiqueta: "Tasa 0 %" },
+  { clave: "exento", etiqueta: "Exento" },
+];
 
 export interface LineaOvFactura {
   id: string;
@@ -161,6 +171,7 @@ export function conceptosDesdeOv(lineas: LineaOvFactura[], defaults: { clave_pro
         cantidad: Number(l.cantidad),
         precio: Number(l.precio_base ?? 0),
         iva: l.iva !== false,
+        iva_tipo: (l.iva !== false ? "16" : "0") as TipoIva,
         clave_prod_serv: l.sat_code?.trim() || l.memoria?.clave_prod_serv || l.producto?.clave_prod_serv || defaults.clave_prod_serv_default || "",
         clave_unidad: l.clave_unidad?.trim().toUpperCase() || l.memoria?.clave_unidad || l.producto?.clave_unidad || sugerida?.clave || defaults.clave_unidad_default || "",
       };
@@ -226,14 +237,14 @@ export function revisarFactura(f: { receptor: ReceptorCaptura; conceptos: Concep
   return p;
 }
 
-export function totalesCaptura(cs: Pick<ConceptoCaptura, "cantidad" | "precio" | "iva">[]): { subtotal: number; iva: number; total: number } {
+export function totalesCaptura(cs: (Pick<ConceptoCaptura, "cantidad" | "precio" | "iva"> & { iva_tipo?: TipoIva })[]): { subtotal: number; iva: number; total: number } {
   const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
   let subtotal = 0;
   let iva = 0;
   for (const c of cs) {
     const imp = r2(c.cantidad * c.precio);
     subtotal = r2(subtotal + imp);
-    if (c.iva) iva = r2(iva + r2(imp * 0.16));
+    if ((c.iva_tipo ?? (c.iva ? "16" : "0")) === "16") iva = r2(iva + r2(imp * 0.16));
   }
   return { subtotal, iva, total: r2(subtotal + iva) };
 }
