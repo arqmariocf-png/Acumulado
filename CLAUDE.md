@@ -886,6 +886,18 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   con prueba); busca en lo que trae Tesorería y liga a Órdenes para lo demás.
   Mismo día, IA-OS-1436 (AEP, Andamios $818.59) regresada a pendiente con
   `fn_pago_regresar_pendiente`: tenía el comprobante de la OC 0889.
+- **IVA 16 % / tasa 0 % / exento y columna Factura (29-dic-2026, Mario: "los
+  tres tipos de IVA para escoger al facturar"; "las facturas que ya se
+  facturaron muéstralas en una columna adelante del estatus de pago")**: en el
+  panel Facturar cada concepto trae selector IVA 16 % · Tasa 0 % · Exento
+  (`TIPOS_IVA`, `ConceptoCaptura.iva_tipo`; de la OV: con IVA → 16 %, sin IVA →
+  tasa 0 %). `construirCfdi` (`_shared/facturacion/factura-com.ts`, con
+  pruebas): 16 % y 0 % = Traslado 002 TipoFactor Tasa (0.16 / 0.000000, importe
+  0); exento = TipoFactor Exento sin tasa ni importe; los tres ObjetoImp 02.
+  Edge `facturacion-factura-com` **v2**. En `/ordenes?tipo=OV` columna
+  **Factura** después de "Estatus de pago": "Factura A 120" (liga al PDF), la
+  marca "Facturada por fuera · folio" o el botón "Ya facturada"; también en el
+  Excel de OV.
 - **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir
   solo las actividades recurrentes. En "RH · Actividades" (por SQL, creadas por
   Mario): **Revisión de personal en obra** lunes y viernes a Raúl Molina, Maria

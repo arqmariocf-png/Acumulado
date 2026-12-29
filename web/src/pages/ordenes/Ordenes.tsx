@@ -49,6 +49,12 @@ interface FilaOrden {
   cancelable: boolean;
 }
 
+/** "A 120" (o "✓"), con "(sandbox)" si no es de producción. */
+function textoFacturaOv(f: { serie: string | null; folio: string | null; entorno: string } | undefined): string {
+  if (!f) return "";
+  return `${[f.serie, f.folio].filter(Boolean).join(" ") || "✓"}${f.entorno === "sandbox" ? " (sandbox)" : ""}`;
+}
+
 /** Órdenes propias OC / OS / OV con folio IA (10-oct-2026). Conviven con las
  * del backoffice: lo autorizado, pagado y recibido sigue en sus pantallas.
  * Compras y servicios van en UNA lista (19-oct-2026, Mario: "órdenes de
@@ -281,6 +287,11 @@ export function Ordenes() {
         oc_cliente: textoOcCliente(pc, codigo),
         estatus_pago_cliente: pc ? etiquetaPagoCliente(pc).texto : "",
         saldo_cliente: pc ? saldoPorCobrar(pc, o.total) : null,
+        factura: facturasOv.data?.get(o.id)
+          ? textoFacturaOv(facturasOv.data.get(o.id))
+          : facturadasFuera.data?.get(o.id)
+            ? `Por fuera${facturadasFuera.data.get(o.id)?.facturada_fuera_folio ? ` ${facturadasFuera.data.get(o.id)?.facturada_fuera_folio}` : ""}`
+            : "",
       };
     });
     let csv: string;
@@ -495,6 +506,9 @@ export function Ordenes() {
                     <th className="px-3 py-2" title="Cómo va el pago de esa OC: por autorizar, programado, pagado…">
                       Estatus de pago
                     </th>
+                    <th className="px-3 py-2" title="Factura timbrada en el sistema o marcada como facturada por fuera">
+                      Factura
+                    </th>
                   </>
                 ) : (
                   <>
@@ -512,7 +526,7 @@ export function Ordenes() {
             <tbody>
               {filas.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-3 py-6 text-center text-slate-500">
+                  <td colSpan={vista === "OV" ? 12 : 11} className="px-3 py-6 text-center text-slate-500">
                     Todavía no hay órdenes con folio IA. Usa "+ Nueva {vista === "OV" ? "OV" : "OC u OS"}".
                   </td>
                 </tr>
@@ -555,6 +569,16 @@ export function Ordenes() {
                       <td className="px-3 py-2 text-[11px]">
                         <CeldaPagoCliente r={ocCliente.data?.get(o.id)} total={o.total} />
                       </td>
+                      <td className="px-3 py-2 text-[11px]">
+                        {facturasOv.data?.get(o.id) ? (
+                          <a href={rutaVerArchivo("factura", facturasOv.data.get(o.id)!.id)} target="_blank" rel="noreferrer" className="inline-block rounded-full bg-emerald-50 px-2 py-1 text-emerald-700" title={`UUID ${facturasOv.data.get(o.id)?.uuid ?? ""} · ver PDF`}>
+                            Factura {textoFacturaOv(facturasOv.data.get(o.id))}
+                          </a>
+                        ) : facturadasFuera.data?.get(o.id) || !cerrada(o) ? (
+                          <BotonFacturadaFuera ovId={o.id} folioOv={o.folio} marca={facturadasFuera.data?.get(o.id)} puede={puedeFacturar(perfil)} />
+                        ) : null}
+                        {!facturasOv.data?.get(o.id) && !facturadasFuera.data?.get(o.id) && !cerrada(o) && <div className="mt-0.5 text-slate-400">sin facturar</div>}
+                      </td>
                     </>
                   ) : (
                     <>
@@ -569,14 +593,6 @@ export function Ordenes() {
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap justify-end gap-2">
                       {o.tipo === "OV" ? <BotonVerOv ovId={o.id} /> : <BotonVerOc ocId={o.id} />}
-                      {o.tipo === "OV" && facturasOv.data?.get(o.id) && (
-                        <a href={rutaVerArchivo("factura", facturasOv.data.get(o.id)!.id)} target="_blank" rel="noreferrer" className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] text-emerald-700" title={`UUID ${facturasOv.data.get(o.id)?.uuid ?? ""} · ver PDF`}>
-                          Factura {[facturasOv.data.get(o.id)?.serie, facturasOv.data.get(o.id)?.folio].filter(Boolean).join(" ") || "✓"}{facturasOv.data.get(o.id)?.entorno === "sandbox" ? " (sandbox)" : ""}
-                        </a>
-                      )}
-                      {o.tipo === "OV" && !facturasOv.data?.get(o.id) && (facturadasFuera.data?.get(o.id) || !cerrada(o)) && (
-                        <BotonFacturadaFuera ovId={o.id} folioOv={o.folio} marca={facturadasFuera.data?.get(o.id)} puede={puedeFacturar(perfil)} />
-                      )}
                       {o.tipo === "OV" && !cerrada(o) && o.fuente === "acumulado" && !facturasOv.data?.get(o.id) && !facturadasFuera.data?.get(o.id) && puedeFacturar(perfil) && (
                         <button type="button" onClick={() => setFacturando(o.id)} title="Timbrar la factura de esta orden de venta en factura.com" className="rounded border border-emerald-300 px-2 py-1 text-xs text-emerald-800 hover:bg-emerald-50">
                           Facturar
