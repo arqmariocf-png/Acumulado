@@ -2610,6 +2610,12 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   "Subir expediente completo" (`PestanaDocumentos soloConsulta`). Probado en
   rollback: Paola y Belén ven 116 fichas y 800 documentos y no actualizan;
   Alma no ve nada. Agregar a alguien = renglón en `permisos_modulo` por SQL.
+- **Andrea Torres con RH (30-dic-2026, por WhatsApp a Mario: "activarle los
+  módulos de RH a Maria Andrea Torres Pulido")**: era `administrativo` (Analista
+  de RH, jefe Raúl) con permiso 'checador'. Por SQL quedó igual que Raúl: rol
+  `rh`, `rh_nivel` administrativo, `todas_las_empresas` (conserva 'checador').
+  Probado con su cuenta: ve 116 expedientes, 831 documentos, contratos, marcas
+  y EPP; no es RH directivo (no cambia roles, módulos ni jefes) y no ve bancos.
 - **Link a cuentas operativas (2-oct-2026, Fernando con Carlos Sánchez
   Xilot, supervisor_bbva)**: `generar-link-acceso` v5 usa
   `rh_puede_mandar_acceso()` (personal contratado con rol básico,
