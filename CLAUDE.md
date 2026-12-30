@@ -898,6 +898,17 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   **Factura** después de "Estatus de pago": "Factura A 120" (liga al PDF), la
   marca "Facturada por fuera · folio" o el botón "Ya facturada"; también en el
   Excel de OV.
+- **Resumen programado vs pagado por fecha (30-dic-2026, Mario: "un resumen
+  para Laura de los pagos programados y ejecutados por fecha")**: Base de OC y
+  pagos (`/finanzas/historial-pagos?ver=resumen`) trae la pestaña **"Resumen
+  programado vs pagado"** (`pages/finanzas/ResumenPagosFecha.tsx`,
+  `lib/resumenPagosFecha.ts` con pruebas): por día del periodo, programado
+  (pagado a tiempo —el mismo día o antes—, tarde, pendiente en rojo si ya pasó
+  la fecha, % cumplido) contra lo pagado ese día y cuánto de eso tenía otra
+  fecha; clic en el día = por empresa; "ver pagos" abre Pagos por día en esa
+  fecha; filtro banco/efectivo y Excel. Todo tipo de pago, sin cancelados. Sin
+  cambios de base. Diciembre como Laura: 833 programados $48.78 M, pendiente
+  $101 mil, pagado $49.55 M ($11.28 M de otra fecha).
 - **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir
   solo las actividades recurrentes. En "RH · Actividades" (por SQL, creadas por
   Mario): **Revisión de personal en obra** lunes y viernes a Raúl Molina, Maria
