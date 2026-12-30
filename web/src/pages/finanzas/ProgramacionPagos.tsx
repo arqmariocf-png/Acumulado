@@ -6,6 +6,7 @@ import { abrirParaImprimir } from "../../lib/imprimir";
 import { moneda } from "../../lib/saldosEmpresas";
 import { OrdenesPorPagar } from "./OrdenesPorPagar";
 import { HojaPagosDia } from "./HojaPagosDia";
+import { ResumenProgramadoPagado } from "./ResumenPagosFecha";
 import { BotonSincronizarOcOv } from "../../components/BotonSincronizarOcOv";
 import { AltaOcManual } from "../../components/AltaOcManual";
 import { BotonVerOc } from "../requisiciones/VerOrdenCompra";
@@ -313,6 +314,7 @@ export function ProgramacionPagos() {
           mano de obra; todo entra a la hoja y va descontando el saldo. El
           efectivo por confirmar tiene su propia pantalla (/finanzas/efectivo). */}
       <HojaPagosDia filtroEmpresa={filtroEmpresa} hoy={hoy} />
+      <ResumenProgramadoPagado hoy={hoy} nombreEmpresa={nombreEmpresa} />
       <div id="ordenes" className="scroll-mt-20" />
       <OrdenesPorPagar filtroEmpresa={filtroEmpresa} hoy={hoy} nombreEmpresa={nombreEmpresa} cuentas={cuentas ?? []} />
       <TraspasosNomina modo="traspasos" empresas={empresas ?? []} cuentas={cuentas ?? []} hoy={hoy} filtroEmpresa={filtroEmpresa} />
