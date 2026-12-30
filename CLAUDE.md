@@ -899,14 +899,18 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   marca "Facturada por fuera · folio" o el botón "Ya facturada"; también en el
   Excel de OV.
 - **Resumen programado vs pagado por fecha (30-dic-2026, Mario: "un resumen
-  para Laura de los pagos programados y ejecutados por fecha")**: Base de OC y
-  pagos (`/finanzas/historial-pagos?ver=resumen`) trae la pestaña **"Resumen
-  programado vs pagado"** (`pages/finanzas/ResumenPagosFecha.tsx`,
-  `lib/resumenPagosFecha.ts` con pruebas): por día del periodo, programado
+  para Laura de los pagos programados y ejecutados por fecha"; luego "en su
+  programación de pago muéstrales esa información de todas las empresas para no
+  hacer una pestaña más")**: sección **"Programado vs pagado por fecha · todas
+  las empresas"** en Programación de pagos (`/finanzas/pagos#resumen-pagos`,
+  debajo de la hoja del día; `ResumenProgramadoPagado` en
+  `pages/finanzas/ResumenPagosFecha.tsx`, `lib/resumenPagosFecha.ts` con
+  pruebas; periodo propio semana/mes con flechas, ignora el filtro de empresa,
+  tabla por empresa arriba): por día del periodo, programado
   (pagado a tiempo —el mismo día o antes—, tarde, pendiente en rojo si ya pasó
   la fecha, % cumplido) contra lo pagado ese día y cuánto de eso tenía otra
-  fecha; clic en el día = por empresa; "ver pagos" abre Pagos por día en esa
-  fecha; filtro banco/efectivo y Excel. Todo tipo de pago, sin cancelados. Sin
+  fecha; clic en el día = por empresa; "ver pagos" abre Base de OC y pagos ›
+  Pagos por día (`?ver=pagos&fecha=`); filtro banco/efectivo y Excel. Todo tipo de pago, sin cancelados. Sin
   cambios de base. Diciembre como Laura: 833 programados $48.78 M, pendiente
   $101 mil, pagado $49.55 M ($11.28 M de otra fecha).
 - **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir

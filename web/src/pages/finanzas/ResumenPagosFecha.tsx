@@ -1,8 +1,10 @@
 import { Fragment, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
 import { descargarCsv } from "../../lib/descargarArchivo";
+import { moverPeriodo, rangoPeriodo, etiquetaPeriodo } from "../../lib/periodoFiltro";
 import { csvResumen, cumplimiento, resumenPorEmpresa, resumenPorFecha, totalResumen, type DiaResumen, type PagoResumen } from "../../lib/resumenPagosFecha";
 
 // Resumen por fecha de lo programado contra lo pagado (30-dic-2026, Mario:
@@ -25,7 +27,45 @@ function fechaCorta(iso: string): string {
   return new Date(a, m - 1, d).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
 }
 
-export function ResumenPagosFecha({ desde, hasta, empresaId, nombreEmpresa, hoy, onVerPagos }: { desde: string; hasta: string; empresaId: string | null; nombreEmpresa: Map<string, string>; hoy: string; onVerPagos: (fecha: string) => void }) {
+/** Sección de Programación de pagos (30-dic-2026, Mario: "en su programación
+ * de pago muéstrales esa información de todas las empresas para no hacer una
+ * pestaña más"): periodo propio (semana o mes) y siempre todas las empresas. */
+export function ResumenProgramadoPagado({ hoy, nombreEmpresa }: { hoy: string; nombreEmpresa: Map<string, string> }) {
+  const [tipo, setTipo] = useState<"semana" | "mes">("mes");
+  const [fecha, setFecha] = useState(hoy);
+  const [abierto, setAbierto] = useState(true);
+  const r = rangoPeriodo(tipo, fecha) ?? { desde: hoy, hasta: hoy };
+  const boton = "rounded border border-slate-300 bg-white px-2 py-1 text-slate-700 hover:bg-slate-100";
+  return (
+    <section id="resumen-pagos" className="mb-6 scroll-mt-20 rounded border border-slate-200 bg-slate-50 p-3">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+        <button onClick={() => setAbierto(!abierto)} className="text-base font-semibold text-slate-900">
+          {abierto ? "▾" : "▸"} Programado vs pagado por fecha · todas las empresas
+        </button>
+        {abierto && (
+          <>
+            <div className="ml-auto flex overflow-hidden rounded border border-slate-300 bg-white">
+              {(["semana", "mes"] as const).map((t) => (
+                <button key={t} onClick={() => setTipo(t)} className={`px-3 py-1 ${tipo === t ? "bg-slate-900 text-white" : "text-slate-700"}`}>
+                  {t === "semana" ? "Semana" : "Mes"}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setFecha(moverPeriodo(tipo, fecha, -1))} className={boton} aria-label="Anterior">‹</button>
+            <span className="min-w-36 text-center font-medium capitalize">{etiquetaPeriodo(tipo, fecha)}</span>
+            <button onClick={() => setFecha(moverPeriodo(tipo, fecha, 1))} className={boton} aria-label="Siguiente">›</button>
+            {fecha !== hoy && (
+              <button onClick={() => setFecha(hoy)} className="text-xs text-sky-700 underline">hoy</button>
+            )}
+          </>
+        )}
+      </div>
+      {abierto && <ResumenPagosFecha desde={r.desde} hasta={r.hasta} empresaId={null} nombreEmpresa={nombreEmpresa} hoy={hoy} />}
+    </section>
+  );
+}
+
+export function ResumenPagosFecha({ desde, hasta, empresaId, nombreEmpresa, hoy }: { desde: string; hasta: string; empresaId: string | null; nombreEmpresa: Map<string, string>; hoy: string }) {
   const [metodo, setMetodo] = useState("");
   const [abierto, setAbierto] = useState<string | null>(null);
 
@@ -92,6 +132,31 @@ export function ResumenPagosFecha({ desde, hasta, empresaId, nombreEmpresa, hoy,
         <Dato etiqueta="Pagado de otra fecha" valor={moneda(total.ejecutado_otra_fecha.monto)} sub="se adelantó o se atrasó" />
       </div>
 
+      {!empresaId && porEmpresa.length > 1 && (
+        <div className="mb-4 overflow-x-auto rounded border border-slate-200 bg-white">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs text-slate-500">
+              <tr>
+                <th className="px-3 py-2">Por empresa</th>
+                <th className="px-3 py-2 text-right">Programado</th>
+                <th className="px-3 py-2 text-right">Pagado a tiempo</th>
+                <th className="px-3 py-2 text-right">Pagado tarde</th>
+                <th className="px-3 py-2 text-right">Pendiente</th>
+                <th className="px-3 py-2 text-right">% cumplido</th>
+                <th className="border-l border-slate-200 px-3 py-2 text-right">Pagado en el periodo</th>
+                <th className="px-3 py-2 text-right">De otra fecha</th>
+                <th className="px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {porEmpresa.map((e) => (
+                <Renglon key={e.empresa} d={{ ...e.total, fecha: "total" }} titulo={<span className="font-medium">{e.empresa}</span>} hoy={hoy} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {error && <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{(error as Error).message}</p>}
       {isLoading && <p className="text-sm text-slate-400">Cargando…</p>}
       {!isLoading && dias.length === 0 && <p className="text-sm text-slate-500">No hay pagos programados ni hechos en este periodo.</p>}
@@ -115,7 +180,7 @@ export function ResumenPagosFecha({ desde, hasta, empresaId, nombreEmpresa, hoy,
             <tbody>
               {dias.map((d) => (
                 <Fragment key={d.fecha}>
-                  <Renglon d={d} titulo={<span className="capitalize">{fechaCorta(d.fecha)}</span>} hoy={hoy} abierto={abierto === d.fecha} onAbrir={empresaId ? undefined : () => setAbierto(abierto === d.fecha ? null : d.fecha)} onVerPagos={d.ejecutado.n > 0 ? () => onVerPagos(d.fecha) : undefined} />
+                  <Renglon d={d} titulo={<span className="capitalize">{fechaCorta(d.fecha)}</span>} hoy={hoy} abierto={abierto === d.fecha} onAbrir={empresaId ? undefined : () => setAbierto(abierto === d.fecha ? null : d.fecha)} verPagos={d.ejecutado.n > 0 ? `/finanzas/historial-pagos?ver=pagos&fecha=${d.fecha}` : undefined} />
                   {abierto === d.fecha &&
                     empresasDelDia(d.fecha).map((e) => <Renglon key={e.empresa} d={e.dia} titulo={<span className="pl-4 text-xs text-slate-600">{e.empresa}</span>} hoy={hoy} sub />)}
                 </Fragment>
@@ -134,7 +199,7 @@ export function ResumenPagosFecha({ desde, hasta, empresaId, nombreEmpresa, hoy,
   );
 }
 
-function Renglon({ d, titulo, hoy, abierto, onAbrir, onVerPagos, sub = false }: { d: DiaResumen; titulo: React.ReactNode; hoy: string; abierto?: boolean; onAbrir?: () => void; onVerPagos?: () => void; sub?: boolean }) {
+function Renglon({ d, titulo, hoy, abierto, onAbrir, verPagos, sub = false }: { d: DiaResumen; titulo: React.ReactNode; hoy: string; abierto?: boolean; onAbrir?: () => void; verPagos?: string; sub?: boolean }) {
   const c = cumplimiento(d);
   const vencido = d.fecha !== "total" && d.fecha < hoy && d.programado_pendiente.monto > 0;
   const celda = (v: number, extra = "") => <td className={`px-3 py-1.5 text-right tabular-nums ${v === 0 ? "text-slate-300" : ""} ${extra}`}>{moneda(v)}</td>;
@@ -152,16 +217,10 @@ function Renglon({ d, titulo, hoy, abierto, onAbrir, onVerPagos, sub = false }: 
       {celda(d.ejecutado.monto, "border-l border-slate-200 font-medium")}
       {celda(d.ejecutado_otra_fecha.monto, "text-slate-500")}
       <td className="px-3 py-1.5 text-right">
-        {onVerPagos && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onVerPagos();
-            }}
-            className="text-xs text-sky-700 underline decoration-dotted hover:text-sky-900"
-          >
+        {verPagos && (
+          <Link to={verPagos} onClick={(e) => e.stopPropagation()} className="text-xs text-sky-700 underline decoration-dotted hover:text-sky-900">
             ver pagos
-          </button>
+          </Link>
         )}
       </td>
     </tr>

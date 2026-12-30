@@ -7,7 +7,6 @@ import { useEmpresaFiltro } from "../../lib/auth";
 import { SelectorEmpresa } from "../../components/SelectorEmpresa";
 import { ComprobantePago } from "../../components/ComprobantePago";
 import { BaseOrdenes } from "./BaseOrdenes";
-import { ResumenPagosFecha } from "./ResumenPagosFecha";
 import { normalizarTexto } from "../../lib/cuentasPorPagar";
 import { agruparPorDia, csvHistorial, moverRango, rangoAtajo, totalesHistorial, type AtajoRango, type PagoHistorial } from "../../lib/historialPagos";
 import { descargarCsv } from "../../lib/descargarArchivo";
@@ -54,13 +53,18 @@ interface FilaBd {
 
 export function HistorialPagos() {
   const hoy = hoyMx();
-  const [rango, setRango] = useState(() => rangoAtajo("semana", hoy));
+  const [params] = useSearchParams();
+  // ?fecha=aaaa-mm-dd abre ese día (lo usa "ver pagos" del resumen en
+  // Programación de pagos).
+  const [rango, setRango] = useState(() => {
+    const f = params.get("fecha");
+    return f && /^\d{4}-\d{2}-\d{2}$/.test(f) ? { desde: f, hasta: f } : rangoAtajo("semana", hoy);
+  });
   const [empresaId, setEmpresaId] = useEmpresaFiltro();
   const [metodo, setMetodo] = useState("");
   const [texto, setTexto] = useState("");
   const [comprobante, setComprobante] = useState<"" | "con" | "sin">("");
-  const [params] = useSearchParams();
-  const [vista, setVista] = useState<"oc" | "pagos" | "resumen">(params.get("ver") === "pagos" ? "pagos" : params.get("ver") === "resumen" ? "resumen" : "oc");
+  const [vista, setVista] = useState<"oc" | "pagos">(params.get("ver") === "pagos" ? "pagos" : "oc");
   const { data: empresas } = useQuery({
     queryKey: ["empresas"],
     queryFn: async () => {
@@ -155,26 +159,11 @@ export function HistorialPagos() {
           <button onClick={() => setVista("pagos")} className={`px-3 py-1.5 ${vista === "pagos" ? "bg-slate-900 text-white" : "text-slate-700"}`}>
             Pagos por día
           </button>
-          <button onClick={() => setVista("resumen")} className={`px-3 py-1.5 ${vista === "resumen" ? "bg-slate-900 text-white" : "text-slate-700"}`}>
-            Resumen programado vs pagado
-          </button>
         </div>
-        {vista !== "pagos" && <SelectorEmpresa value={empresaId} onChange={setEmpresaId} />}
+        {vista === "oc" && <SelectorEmpresa value={empresaId} onChange={setEmpresaId} />}
       </div>
 
-      {vista === "resumen" ? (
-        <ResumenPagosFecha
-          desde={rango.desde}
-          hasta={rango.hasta}
-          empresaId={empresaId}
-          nombreEmpresa={nombreEmpresa}
-          hoy={hoy}
-          onVerPagos={(fecha) => {
-            setRango({ desde: fecha, hasta: fecha });
-            setVista("pagos");
-          }}
-        />
-      ) : vista === "oc" ? (
+      {vista === "oc" ? (
         <BaseOrdenes desde={rango.desde} hasta={rango.hasta} empresaId={empresaId} nombreEmpresa={nombreEmpresa} />
       ) : (
         <>
