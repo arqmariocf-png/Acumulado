@@ -101,9 +101,17 @@ export function ProgramacionPagos() {
   const { data: pagos, isLoading } = useQuery({
     queryKey: ["pagos-programados"],
     queryFn: async () => {
-      const { data, error: err } = await supabase.from("v_pagos_programados").select("*").order("fecha_programada").order("created_at");
-      if (err) throw err;
-      return data as PagoProgramado[];
+      // Por páginas: ya pasan de 1,000 pagos y PostgREST cortaba los más
+      // recientes (30-dic-2026).
+      const filas: PagoProgramado[] = [];
+      for (let desde = 0; ; desde += 1000) {
+        const { data, error: err } = await supabase.from("v_pagos_programados").select("*")
+          .order("fecha_programada").order("created_at").order("id").range(desde, desde + 999);
+        if (err) throw err;
+        filas.push(...((data ?? []) as PagoProgramado[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      return filas;
     },
   });
 

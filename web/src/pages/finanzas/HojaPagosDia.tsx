@@ -47,17 +47,27 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
   const { data: pagos, isLoading: cargandoPagos, error } = useQuery({
     queryKey: ["pagos-programados", "hoja", fecha],
     queryFn: async () => {
-      const { data, error: err } = await supabase
-        .from("v_pagos_programados")
-        .select("empresa_id, empresa_nombre, cuenta_id, id_orden, beneficiario, concepto, monto, fecha_programada, estatus, metodo, tipo_pago_backoffice, oc_proyecto, notas, referencia, pagado_en, tipo")
-        .neq("estatus", "cancelado")
-        // Del día, vencidos sin pagar, TODO lo pendiente a futuro (10-nov-2026,
-        // Laura: "que todo lo que programe se vea") y lo que tesorería pagó en
-        // los últimos 45 días aunque estuviera programado para otro día: si el
-        // estado de cuenta todavía no lo trae, se resta (21-dic-2026).
-        .or(`fecha_programada.eq.${fecha},estatus.eq.pendiente,and(estatus.eq.pagado,pagado_en.gte.${restarDias(fecha, 45)},pagado_en.lte.${fecha})`);
-      if (err) throw err;
-      return (data ?? []) as PagoHoja[];
+      // Por páginas de 1,000 (30-dic-2026, Laura: "me sale que no se han hecho
+      // pagos de ninguna empresa más que Aceros y CSC"): con lo pagado en 45
+      // días pasan de 1,000 renglones y PostgREST cortaba el resto.
+      const filas: PagoHoja[] = [];
+      for (let desde = 0; ; desde += 1000) {
+        const { data, error: err } = await supabase
+          .from("v_pagos_programados")
+          .select("id, empresa_id, empresa_nombre, cuenta_id, id_orden, beneficiario, concepto, monto, fecha_programada, estatus, metodo, tipo_pago_backoffice, oc_proyecto, notas, referencia, pagado_en, tipo")
+          .neq("estatus", "cancelado")
+          // Del día, vencidos sin pagar, TODO lo pendiente a futuro (10-nov-2026,
+          // Laura: "que todo lo que programe se vea") y lo que tesorería pagó en
+          // los últimos 45 días aunque estuviera programado para otro día: si el
+          // estado de cuenta todavía no lo trae, se resta (21-dic-2026).
+          .or(`fecha_programada.eq.${fecha},estatus.eq.pendiente,and(estatus.eq.pagado,pagado_en.gte.${restarDias(fecha, 45)},pagado_en.lte.${fecha})`)
+          .order("id")
+          .range(desde, desde + 999);
+        if (err) throw err;
+        filas.push(...((data ?? []) as PagoHoja[]));
+        if ((data ?? []).length < 1000) break;
+      }
+      return filas;
     },
     ...REFRESCO,
   });
