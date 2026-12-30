@@ -913,6 +913,11 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   `lib/hojaPagos.ts`, con prueba). Se cambia la fecha de la hoja para ver otro
   día. Sin pestaña ni sección aparte (la primera versión, en Base de OC y
   pagos, se quitó). Sin cambios de base.
+- **"Solo salen pagos de Aceros y CSC" (30-dic-2026, Laura)**: la hoja del día
+  pide lo del día + pendientes + lo pagado en 45 días (1,256 renglones el
+  11-dic) y PostgREST corta en 1,000: Ergodinova, Mallas, etc. quedaban
+  fuera. `HojaPagosDia` y la lista de `ProgramacionPagos` (2,094 pagos) ya
+  traen todo por páginas de 1,000 (`.order(...).range()`). No se perdió nada.
 - **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir
   solo las actividades recurrentes. En "RH · Actividades" (por SQL, creadas por
   Mario): **Revisión de personal en obra** lunes y viernes a Raúl Molina, Maria
