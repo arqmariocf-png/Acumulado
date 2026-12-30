@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armarHojaPagos, diaHabilAnterior, notaSaldoInicial, csvHojaPagos, htmlHojaPagos, type CuentaHoja, type PagoHoja } from "./hojaPagos.ts";
+import { armarHojaPagos, resumenDiaTotal, diaHabilAnterior, notaSaldoInicial, csvHojaPagos, htmlHojaPagos, type CuentaHoja, type PagoHoja } from "./hojaPagos.ts";
 
 const AEP = { empresa_id: "aep", empresa_nombre: "Aceros y Envasados de Puebla" };
 const cuentas: CuentaHoja[] = [
@@ -170,16 +170,38 @@ test("pagado por tesorería después del último estado de cuenta: aparece y se 
     pago({ id_orden: "IA-OC-2", beneficiario: "Viejo", monto: 999, fecha_programada: "2026-12-16", estatus: "pagado", pagado_en: "2026-12-16", cuenta_id: "c5859" }),
     // Pagado el 16 desde Banorte (al 15): todavía no está en el banco → se resta.
     pago({ id_orden: "IA-OC-3", beneficiario: "Banorte", monto: 300, fecha_programada: "2026-12-16", estatus: "pagado", pagado_en: "2026-12-16", cuenta_id: "c1273" }),
-    // Efectivo pagado después: no sale del banco, no se agrega.
+    // Efectivo pagado ese día: se lista (movimientos del día, 30-dic-2026)
+    // pero no sale del banco, no se resta.
     pago({ id_orden: "IA-OC-4", beneficiario: "Caja", monto: 50, fecha_programada: "2026-12-18", estatus: "pagado", pagado_en: "2026-12-21", metodo: "efectivo" }),
   ];
   const [h] = armarHojaPagos(cs, pagos, "2026-12-21");
   const ocs = h.renglones.filter((r) => r.tipo === "pago").map((r) => r.oc);
-  assert.deepEqual(ocs.sort(), ["IA-OC-1", "IA-OC-3"]);
+  assert.deepEqual(ocs.sort(), ["IA-OC-1", "IA-OC-3", "IA-OC-4"]);
+  assert.equal(h.renglones.find((r) => r.oc === "IA-OC-4")!.cargo, null);
+  assert.equal(h.efectivo, 50);
   const r1 = h.renglones.find((r) => r.oc === "IA-OC-1")!;
   assert.equal(r1.cargo, 2637.37);
   assert.match(r1.comentarios!, /programado para el 18\/12/);
   assert.doesNotMatch(r1.comentarios!, /vencido/);
   assert.equal(h.cargos, 2937.37);
   assert.equal(h.saldo, 12062.63);
+});
+
+test("lo pagado ese día sale en la hoja aunque fuera de otra fecha y el estado de cuenta ya lo traiga; resumen del día por empresa", () => {
+  const ERG = { empresa_id: "erg", empresa_nombre: "Ergodinova" };
+  const ctas: CuentaHoja[] = [{ ...ERG, cuenta_id: "c1", banco: "Banorte", ultimos_4: "7022", alias: null, saldo_inicial: 1000, saldo_final: 900, saldo_al: "2026-12-22" }];
+  const pagos = [
+    pago({ ...ERG, cuenta_id: "c1", id_orden: "1", beneficiario: "A", monto: 100, fecha_programada: "2026-12-18", estatus: "pagado", pagado_en: "2026-12-22" }),
+    pago({ ...ERG, id_orden: "2", beneficiario: "B", monto: 40, fecha_programada: "2026-12-22" }),
+    pago({ ...ERG, id_orden: "3", beneficiario: "C", monto: 30, fecha_programada: "2026-12-20" }),
+    pago({ ...ERG, id_orden: "4", beneficiario: "D", monto: 5, fecha_programada: "2026-12-22", estatus: "cancelado" }),
+  ];
+  const [h] = armarHojaPagos(ctas, pagos, "2026-12-22");
+  const a = h.renglones.find((r) => r.oc === "1")!;
+  assert.equal(a.cargo, null);
+  assert.match(a.comentarios ?? "", /programado para el 18\/12/);
+  assert.deepEqual(h.dia, { programado: { n: 1, monto: 40 }, pagado: { n: 1, monto: 100 }, pendiente: { n: 1, monto: 40 }, vencido: { n: 1, monto: 30 } });
+  assert.equal(h.saldo, 900 - 40 - 30);
+  const [t] = [resumenDiaTotal([h, h])];
+  assert.equal(t.pagado.monto, 200);
 });

@@ -53,17 +53,12 @@ interface FilaBd {
 
 export function HistorialPagos() {
   const hoy = hoyMx();
-  const [params] = useSearchParams();
-  // ?fecha=aaaa-mm-dd abre ese día (lo usa "ver pagos" del resumen en
-  // Programación de pagos).
-  const [rango, setRango] = useState(() => {
-    const f = params.get("fecha");
-    return f && /^\d{4}-\d{2}-\d{2}$/.test(f) ? { desde: f, hasta: f } : rangoAtajo("semana", hoy);
-  });
+  const [rango, setRango] = useState(() => rangoAtajo("semana", hoy));
   const [empresaId, setEmpresaId] = useEmpresaFiltro();
   const [metodo, setMetodo] = useState("");
   const [texto, setTexto] = useState("");
   const [comprobante, setComprobante] = useState<"" | "con" | "sin">("");
+  const [params] = useSearchParams();
   const [vista, setVista] = useState<"oc" | "pagos">(params.get("ver") === "pagos" ? "pagos" : "oc");
   const { data: empresas } = useQuery({
     queryKey: ["empresas"],

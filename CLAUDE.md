@@ -898,21 +898,21 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   **Factura** después de "Estatus de pago": "Factura A 120" (liga al PDF), la
   marca "Facturada por fuera · folio" o el botón "Ya facturada"; también en el
   Excel de OV.
-- **Resumen programado vs pagado por fecha (30-dic-2026, Mario: "un resumen
-  para Laura de los pagos programados y ejecutados por fecha"; luego "en su
-  programación de pago muéstrales esa información de todas las empresas para no
-  hacer una pestaña más")**: sección **"Programado vs pagado por fecha · todas
-  las empresas"** en Programación de pagos (`/finanzas/pagos#resumen-pagos`,
-  debajo de la hoja del día; `ResumenProgramadoPagado` en
-  `pages/finanzas/ResumenPagosFecha.tsx`, `lib/resumenPagosFecha.ts` con
-  pruebas; periodo propio semana/mes con flechas, ignora el filtro de empresa,
-  tabla por empresa arriba): por día del periodo, programado
-  (pagado a tiempo —el mismo día o antes—, tarde, pendiente en rojo si ya pasó
-  la fecha, % cumplido) contra lo pagado ese día y cuánto de eso tenía otra
-  fecha; clic en el día = por empresa; "ver pagos" abre Base de OC y pagos ›
-  Pagos por día (`?ver=pagos&fecha=`); filtro banco/efectivo y Excel. Todo tipo de pago, sin cancelados. Sin
-  cambios de base. Diciembre como Laura: 833 programados $48.78 M, pendiente
-  $101 mil, pagado $49.55 M ($11.28 M de otra fecha).
+- **Lo del día de todas las empresas en la hoja de pagos (30-dic-2026, Mario:
+  "un resumen para Laura de los pagos programados y ejecutados por fecha";
+  luego "no lo queremos en un apartado aparte, solamente en la misma ventana;
+  ya se ve Aceros y Constructora de manera correcta, hay que unificar las demás
+  empresas con los movimientos del día que escoge")**: la hoja de pagos del día
+  (Programación de pagos, `HojaPagosDia`) lista también lo que se pagó ese día
+  aunque estuviera programado para otra fecha y el estado de cuenta ya lo
+  traiga (antes solo salía si el banco aún no lo reflejaba; sin restarlo otra
+  vez) y el efectivo pagado ese día (aparte, sin tocar el banco). Arriba, la
+  tabla "Del día · todas las empresas" (programado, pagado ese día, pendiente
+  del día, vencido de otros días, % pagado, total) y en el encabezado de cada
+  empresa la misma línea (`HojaEmpresa.dia`, `resumenDiaTotal` en
+  `lib/hojaPagos.ts`, con prueba). Se cambia la fecha de la hoja para ver otro
+  día. Sin pestaña ni sección aparte (la primera versión, en Base de OC y
+  pagos, se quitó). Sin cambios de base.
 - **Minuta del 28-dic-2026 (altas y bajas de personal)**: Mario eligió subir
   solo las actividades recurrentes. En "RH · Actividades" (por SQL, creadas por
   Mario): **Revisión de personal en obra** lunes y viernes a Raúl Molina, Maria
