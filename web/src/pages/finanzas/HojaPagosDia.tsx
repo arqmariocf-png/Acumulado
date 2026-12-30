@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { moneda } from "../../lib/saldosEmpresas";
-import { armarHojaPagos, csvHojaPagos, htmlHojaPagos, type EntradaHoja, type PagoHoja } from "../../lib/hojaPagos";
+import { armarHojaPagos, csvHojaPagos, htmlHojaPagos, type EntradaHoja, type PagoHoja, resumenDiaTotal, type ResumenDiaHoja, type HojaEmpresa } from "../../lib/hojaPagos";
 import { abrirParaImprimir, abrirVentanaImpresion } from "../../lib/imprimir";
 import { useFechasEstadoCuenta, useSaldosDia } from "./SaldosEmpresas";
 import { descargarCsv } from "../../lib/descargarArchivo";
@@ -141,6 +141,7 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
           {(cargandoSaldos || cargandoPagos) && <p className="text-sm text-slate-400">Cargando…</p>}
           {error && <p className="text-sm text-red-600">{(error as Error).message}</p>}
           {!cargandoSaldos && !cargandoPagos && hojas.length === 0 && <p className="text-sm text-slate-400">Sin saldos ni pagos para esta fecha.</p>}
+          {hojas.length > 0 && <ResumenDelDia hojas={hojas} fecha={fecha} hoy={hoy} />}
           {hojas.map((h) => (
             <div key={h.empresa_id} className="overflow-x-auto">
               <table className="w-full text-xs">
@@ -148,6 +149,7 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
                   <tr className="bg-slate-800 text-left text-white">
                     <th colSpan={8} className="px-2 py-1.5 text-sm font-semibold">
                       {h.empresa_nombre}
+                      <span className="ml-3 text-[11px] font-normal text-slate-300">{textoDia(h.dia)}</span>
                     </th>
                   </tr>
                   <tr className="bg-slate-800 text-[10px] uppercase text-slate-200">
@@ -219,6 +221,61 @@ export function HojaPagosDia({ filtroEmpresa, hoy }: { filtroEmpresa: string; ho
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function textoDia(d: ResumenDiaHoja): string {
+  return [
+    `programado del día ${moneda(d.programado.monto)} (${d.programado.n})`,
+    `pagado ese día ${moneda(d.pagado.monto)} (${d.pagado.n})`,
+    d.pendiente.n ? `pendiente ${moneda(d.pendiente.monto)}` : null,
+    d.vencido.n ? `vencido de otros días ${moneda(d.vencido.monto)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Lo del día de todas las empresas en la misma hoja (30-dic-2026, Mario: "no
+ * lo queremos en un apartado aparte… unificar las demás empresas con los
+ * movimientos del día que escoge"). */
+function ResumenDelDia({ hojas, fecha, hoy }: { hojas: HojaEmpresa[]; fecha: string; hoy: string }) {
+  const total = resumenDiaTotal(hojas);
+  const pct = (d: ResumenDiaHoja) => (d.programado.monto > 0 ? `${Math.round(((d.programado.monto - d.pendiente.monto) / d.programado.monto) * 100)} %` : "—");
+  const celda = (v: number, extra = "") => <td className={`px-2 py-1 text-right tabular-nums ${v === 0 ? "text-slate-300" : ""} ${extra}`}>{moneda(v)}</td>;
+  const fila = (nombre: string, d: ResumenDiaHoja, fuerte = false) => (
+    <tr key={nombre} className={fuerte ? "bg-sky-50 font-semibold" : "border-b border-slate-100"}>
+      <td className="px-2 py-1">{nombre}</td>
+      {celda(d.programado.monto)}
+      <td className="px-2 py-1 text-right tabular-nums text-slate-500">{d.programado.n || ""}</td>
+      {celda(d.pagado.monto, "text-emerald-700")}
+      <td className="px-2 py-1 text-right tabular-nums text-slate-500">{d.pagado.n || ""}</td>
+      {celda(d.pendiente.monto, d.pendiente.monto > 0 && fecha < hoy ? "text-red-700" : "")}
+      {celda(d.vencido.monto, d.vencido.monto > 0 ? "text-red-700" : "")}
+      <td className="px-2 py-1 text-right tabular-nums">{pct(d)}</td>
+    </tr>
+  );
+  return (
+    <div className="overflow-x-auto rounded border border-slate-200">
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="bg-slate-100 text-[10px] uppercase text-slate-600">
+            <th className="px-2 py-1 text-left">Del día · todas las empresas</th>
+            <th className="px-2 py-1 text-right">Programado</th>
+            <th className="px-2 py-1 text-right">Pagos</th>
+            <th className="px-2 py-1 text-right">Pagado ese día</th>
+            <th className="px-2 py-1 text-right">Pagos</th>
+            <th className="px-2 py-1 text-right">Pendiente del día</th>
+            <th className="px-2 py-1 text-right">Vencido de otros días</th>
+            <th className="px-2 py-1 text-right">% pagado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {hojas.map((h) => fila(h.empresa_nombre, h.dia))}
+          {fila("Total", total, true)}
+        </tbody>
+      </table>
+      <p className="px-2 py-1 text-[11px] text-slate-500">"Pagado ese día" incluye lo que se pagó ese día aunque estuviera programado para otra fecha; cada pago sale en la hoja de su empresa.</p>
     </div>
   );
 }

@@ -85,6 +85,34 @@ export interface RenglonHoja {
   saldo_viejo?: boolean;
 }
 
+export interface SumaHoja {
+  n: number;
+  monto: number;
+}
+export interface ResumenDiaHoja {
+  programado: SumaHoja;
+  pagado: SumaHoja;
+  pendiente: SumaHoja;
+  vencido: SumaHoja;
+}
+function resumenVacio(): ResumenDiaHoja {
+  return { programado: { n: 0, monto: 0 }, pagado: { n: 0, monto: 0 }, pendiente: { n: 0, monto: 0 }, vencido: { n: 0, monto: 0 } };
+}
+function sumar(s: SumaHoja, monto: number) {
+  s.n += 1;
+  s.monto = r2(s.monto + monto);
+}
+/** Suma de lo del día de todas las empresas de la hoja. */
+export function resumenDiaTotal(hojas: HojaEmpresa[]): ResumenDiaHoja {
+  const t = resumenVacio();
+  for (const h of hojas)
+    for (const k of ["programado", "pagado", "pendiente", "vencido"] as const) {
+      t[k].n += h.dia[k].n;
+      t[k].monto = r2(t[k].monto + h.dia[k].monto);
+    }
+  return t;
+}
+
 export interface HojaEmpresa {
   empresa_id: string;
   empresa_nombre: string;
@@ -100,6 +128,11 @@ export interface HojaEmpresa {
    * Laura: "que todo lo que programe se vea"), sin tocar el saldo del día. */
   por_venir: RenglonHoja[];
   por_venir_total: number;
+  /** Lo del día de la hoja (30-dic-2026, Mario: "unificar las demás empresas
+   * con los movimientos del día que escoge"): lo programado para ese día,
+   * lo que se pagó ese día (tenga la fecha que tenga), lo programado que
+   * sigue pendiente y lo vencido de días anteriores sin pagar. */
+  dia: ResumenDiaHoja;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -142,7 +175,7 @@ export function armarHojaPagos(cuentas: CuentaHoja[], pagos: PagoHoja[], fecha: 
   const hoja = (id: string, nombre: string) => {
     let h = mapa.get(id);
     if (!h) {
-      h = { empresa_id: id, empresa_nombre: nombre, renglones: [], abonos: 0, cargos: 0, saldo: 0, efectivo: 0, n_efectivo: 0, por_venir: [], por_venir_total: 0 };
+      h = { empresa_id: id, empresa_nombre: nombre, renglones: [], abonos: 0, cargos: 0, saldo: 0, efectivo: 0, n_efectivo: 0, por_venir: [], por_venir_total: 0, dia: resumenVacio() };
       mapa.set(id, h);
     }
     return h;
@@ -196,7 +229,20 @@ export function armarHojaPagos(cuentas: CuentaHoja[], pagos: PagoHoja[], fecha: 
       comentarios: coment.length ? coment.join(" · ") : null,
     });
   }
-  const delDia = pagos.filter((p) => tocaHoy(p) || (p.metodo !== "efectivo" && pagadoSinBanco(p)));
+  // También lo que se pagó ese día aunque estuviera programado para otro
+  // (30-dic-2026): antes solo salía si el estado de cuenta aún no lo traía.
+  const pagadoEseDia = (p: PagoHoja) => p.estatus === "pagado" && p.pagado_en === fecha;
+  for (const p of pagos) {
+    if (p.estatus === "cancelado") continue;
+    const monto = r2(Number(p.monto) || 0);
+    const h = () => hoja(p.empresa_id, p.empresa_nombre).dia;
+    if (p.fecha_programada === fecha) {
+      sumar(h().programado, monto);
+      if (p.estatus === "pendiente") sumar(h().pendiente, monto);
+    } else if (p.estatus === "pendiente" && p.fecha_programada < fecha) sumar(h().vencido, monto);
+    if (pagadoEseDia(p)) sumar(h().pagado, monto);
+  }
+  const delDia = pagos.filter((p) => tocaHoy(p) || pagadoEseDia(p) || (p.metodo !== "efectivo" && pagadoSinBanco(p)));
   // OC de la más reciente a la más vieja (folio como número), luego los
   // pagos sin OC (nómina, préstamos…).
   delDia.sort((a, b) => {
@@ -271,7 +317,7 @@ export function armarHojaPagos(cuentas: CuentaHoja[], pagos: PagoHoja[], fecha: 
       comentarios: [`programado para el ${ddmm(p.fecha_programada)}`, p.notas].filter(Boolean).join(" · "),
     });
   }
-  return [...mapa.values()].filter((h) => h.renglones.some((r) => r.tipo === "pago") || h.abonos !== 0 || h.n_efectivo > 0 || h.por_venir.length > 0).sort((a, b) => a.empresa_nombre.localeCompare(b.empresa_nombre, "es"));
+  return [...mapa.values()].filter((h) => h.renglones.some((r) => r.tipo === "pago") || h.abonos !== 0 || h.n_efectivo > 0 || h.por_venir.length > 0 || h.dia.programado.n > 0 || h.dia.pagado.n > 0).sort((a, b) => a.empresa_nombre.localeCompare(b.empresa_nombre, "es"));
 }
 
 function nombrePago(p: PagoHoja): string {
