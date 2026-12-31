@@ -1762,6 +1762,15 @@ inventario, precios unitarios, RH/checador, producción (Clavicón/Balken), BBVA
   rollback: Jonathan (horario cerrado) → por_autorizar, no se autoriza solo,
   Alma no compra, Laura autoriza → enviada; aviso a Laura encolado; folios
   regresados a 225.
+- **Requisición vacía de Jorge (31-dic-2026, "new row violates row-level
+  security policy for table requisicion_lineas")**: el horario para pedir
+  (Laura lo dejó en lun, vie y sáb 08:00-18:00) no aplica a empresa, almacén,
+  RH, dirección, admin ni corporativo, así que la requisición nacía 'enviada';
+  pero `auth_requisiciones_editables` y `fn_requisicion_editable_por_solicitante`
+  sí exigían el horario abierto y los renglones se rechazaban (#305 y #306 de
+  Jorge quedaron vacías). Ahora el horario solo cuenta para los roles de
+  `fn_requisiciones_horario_aplica` (`20261231090000`, aplicada como
+  `requisiciones_editables_roles_sin_horario`). Probado como Jorge en rollback.
 - **Cancelar lo que se quedó en bodega y archivar completadas (8-dic-2026,
   Laura: "req 11 cortador anular, req 17 botes vacíos, req 62 apagador de
   escalera… cancelar; y podemos archivar las que ya estén completadas")**
